@@ -1,0 +1,69 @@
+#!/bin/bash
+# vast/launch.sh <video> <run_name> [max_usd]
+# Rents one Vast.ai GPU, installs the pipeline (remote/setup.sh), runs it (remote/run.sh), copies the results back to
+# runs/<run_name>/ and destroys the instance. A budget guard destroys the box once max_usd (default 15) would be passed.
+# Needs: vastai CLI with an API key (~/.config/vastai/vast_api_key), an ssh key registered with Vast, SMPLX_DIR set to
+# your unpacked smplx folder. PILOT=1 passes through to run.sh. Optional NOTIFY="cmd" gets each status line as $1.
+set -euo pipefail
+VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
+HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
+VAST=${VAST:-vastai}; KEY=${VAST_SSH_KEY:-$HOME/.ssh/id_ed25519}; SMPLX_DIR=${SMPLX_DIR:?set SMPLX_DIR to your smplx folder}
+IMAGE=${IMAGE:-pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel}
+GPUS=${GPUS:-"RTX_4090 L40S RTX_A6000 A40 RTX_3090"}
+say() { echo "$(date '+%F %T') $*" | tee -a "$RUN/launch.log"; [ -n "${NOTIFY:-}" ] && $NOTIFY "vast $NAME: $*" >/dev/null 2>&1 || true; }
+
+ID=$(cat "$RUN/instance_id" 2>/dev/null || true)
+if [ -z "$ID" ]; then
+  CREDIT=$($VAST show user --raw | python3 -c "import json,sys;print(round(json.load(sys.stdin).get('credit',0),2))")
+  say "credit \$$CREDIT, budget \$$MAX_USD"
+  OFFER=$($VAST search offers "num_gpus=1 gpu_ram>=24 reliability>0.98 inet_down>=500 disk_space>=160 cuda_vers>=12.8 direct_port_count>=1 rentable=true verified=true" -o dph --raw \
+    | GPUS="$GPUS" python3 -c "
+import json,os,sys
+ok=[g.replace('_',' ') for g in os.environ['GPUS'].split()]
+o=[x for x in json.load(sys.stdin) if x['gpu_name'] in ok]
+o.sort(key=lambda x:(ok.index(x['gpu_name']), x['dph_total']))
+x=o[0]; print(x['id'], x['dph_total'], x['gpu_name'].replace(' ','_'))")
+  read OID DPH GPU <<<"$OFFER"
+  say "renting offer $OID: $GPU at \$$DPH/h (budget = $(python3 -c "print(round($MAX_USD/$DPH,1))") h)"
+  ID=$($VAST create instance "$OID" --image "$IMAGE" --disk 160 --ssh --direct --raw | python3 -c "import json,sys;print(json.load(sys.stdin)['new_contract'])")
+  echo "$ID" > "$RUN/instance_id"; echo "$DPH" > "$RUN/dph"; date +%s > "$RUN/t_start"
+fi
+DPH=$(cat "$RUN/dph"); T_START=$(cat "$RUN/t_start")
+spent() { python3 -c "print(round(($(date +%s)-$T_START)/3600*$DPH,2))"; }
+down() { $VAST destroy instance "$ID" >/dev/null 2>&1 && say "instance $ID destroyed (spent ~\$$(spent))"; rm -f "$RUN/instance_id"; }
+
+for i in $(seq 120); do
+  S=$($VAST show instance "$ID" --raw 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('actual_status'), d.get('public_ipaddr'), (d.get('ports') or {}).get('22/tcp',[{}])[0].get('HostPort'))" || true)
+  read ST IP PORT <<<"$S"; [ "$ST" = running ] && [ "$PORT" != None ] && break; sleep 10
+done
+[ "${ST:-}" = running ] || { say "instance never came up ($S)"; down; exit 1; }
+SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 root@$IP"
+for i in $(seq 30); do $SSH true 2>/dev/null && break; sleep 10; done
+say "up: $IP:$PORT"
+
+if ! $SSH test -f /workspace/STARTED 2>/dev/null; then
+  RS="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
+  eval $RS --exclude runs --exclude .git "$HERE/" root@$IP:/workspace/pipeline/
+  eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
+  eval $RS "$VID" root@$IP:/workspace/input.mp4
+  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
+  say "setup + run started"
+fi
+
+LAST=""
+while true; do
+  if python3 -c "import sys;sys.exit(0 if $(spent) + $DPH*0.25 < $MAX_USD else 1)"; then :; else say "budget guard hit at \$$(spent)"; break; fi
+  P=$($SSH "tail -1 /workspace/out/progress.log 2>/dev/null || tail -1 /workspace/setup.log; test -f /workspace/JOB_EXIT && echo JOB_EXIT" 2>/dev/null || echo "ssh failed")
+  NOW=$(echo "$P" | grep -v JOB_EXIT | tail -1)
+  [ "$NOW" != "$LAST" ] && say "$NOW (spent ~\$$(spent))" && LAST=$NOW
+  echo "$P" | grep -q JOB_EXIT && break
+  sleep 60
+done
+
+say "pulling results"
+RSP="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
+eval $RSP root@$IP:/workspace/'{setup.log,run.log}' "$RUN/" || true
+eval $RSP --include='*/' --include='*.log' --include='*.done' --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' \
+  --include='seq/ply/***' --exclude='views/***' --exclude='frameset/***' --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
+[ -f "$RUN/out/ALL_DONE" ] && say "DONE: $RUN/out/orbit/orbit.mp4" || say "job ended without ALL_DONE, see $RUN/run.log"
+[ "${KEEP:-0}" = 1 ] && say "KEEP=1: instance $ID left running" || down

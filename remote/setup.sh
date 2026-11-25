@@ -1,0 +1,48 @@
+#!/bin/bash
+# remote/setup.sh: one-time install on a fresh GPU box (tested target: Vast.ai, pytorch/pytorch CUDA 12.8 devel image).
+# Installs 4DAnyone (pinned) + ComfyUI-SplatKit's trainer (pinned, with the ghost-fix patch) into one venv and downloads
+# every public model. SMPL-X is licensed and not downloadable without an account: put the unpacked smplx/ folder at
+# $WORK/smplx before running (launch.sh copies it from your machine).
+set -euo pipefail
+WORK=${WORK:-/workspace}; REPO=$(cd "$(dirname "$0")/.." && pwd)
+FDA_COMMIT=6dcf626            # ant-research/4DAnyone
+SK_COMMIT=47c93ee             # mickmumpitz/ComfyUI-SplatKit
+export HF_HOME=$WORK/cache/hf TORCH_HOME=$WORK/cache/torch UV_CACHE_DIR=$WORK/cache/uv
+mkdir -p "$WORK" && cd "$WORK"
+log() { echo "$(date '+%F %T') setup: $*"; }
+
+log "system packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq ffmpeg git build-essential ninja-build rsync tmux >/dev/null
+command -v uv >/dev/null || pip install -q uv
+
+log "4DAnyone @ $FDA_COMMIT"
+[ -d 4DAnyone ] || git clone -q https://github.com/ant-research/4DAnyone.git
+(cd 4DAnyone && git checkout -q $FDA_COMMIT && git submodule update -q --init third_party/GVHMR)
+
+log "ComfyUI-SplatKit @ $SK_COMMIT + ghost fix"
+[ -d ComfyUI-SplatKit ] || git clone -q https://github.com/mickmumpitz/ComfyUI-SplatKit.git
+(cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-ghost-fix.patch" 2>/dev/null \
+   && git apply "$REPO/patches/splatkit-ghost-fix.patch" || grep -q "ghost fix" core/splatting/training/trainer.py; })
+
+log "python env (torch 2.8 cu128, 4DAnyone, gsplat 1.4, SAM 2.1)"
+[ -x venv/bin/python ] || uv venv -q -p 3.11 venv
+PY=$WORK/venv/bin/python
+TI="--extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match"
+uv pip install -q --python $PY $TI "torch==2.8.0" "torchvision==0.23.0"
+uv pip install -q --python $PY $TI -r 4DAnyone/requirements.txt -r ComfyUI-SplatKit/vendored/4danyone/requirements.txt
+uv pip install -q --python $PY $TI "gsplat==1.4.0" "pytorch-msssim==1.0.0" plyfile ninja iopath
+SAM2_BUILD_CUDA=0 uv pip install -q --python $PY --no-deps "git+https://github.com/facebookresearch/sam2.git"
+
+log "SMPL-X"
+mkdir -p 4DAnyone/models/body_models
+if [ -d "$WORK/smplx" ]; then rsync -a "$WORK/smplx" 4DAnyone/models/body_models/; fi
+[ -d 4DAnyone/models/body_models/smplx ] || { echo "missing SMPL-X: copy the smplx folder to $WORK/smplx"; exit 1; }
+
+log "model weights (4DAnyone, GVHMR, BiRefNet, VGG-19)"
+(cd 4DAnyone && $PY scripts/download_model.py && $PY -c "from fdanyone.download import ensure_perceptual_vgg19; print(ensure_perceptual_vgg19('models'))")
+
+log "gsplat CUDA build (first import compiles, ~5 min)"
+export TORCH_CUDA_ARCH_LIST=$($PY -c "import torch;m,n=torch.cuda.get_device_capability();print(f'{m}.{n}')")
+$PY -c "import torch, gsplat; from gsplat.cuda._backend import _C; print('gsplat ok', gsplat.__version__, torch.cuda.get_device_name())"
+touch "$WORK/SETUP_DONE"; log "done"
