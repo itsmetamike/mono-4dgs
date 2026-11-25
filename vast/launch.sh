@@ -78,8 +78,9 @@ done
 say "pulling results"
 RSP="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
 eval $RSP root@$IP:/workspace/'{setup.log,run.log}' "$RUN/" || true
-eval $RSP --include='*/' --include='*.log' --include='*.done' --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' \
-  --include='seq/ply/***' --exclude='views/***' --exclude='frameset/***' --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
+# excludes first: rsync uses the first matching rule, so views/ and frameset/ must be dropped before *.mp4 / *.jpg match
+eval $RSP --exclude='views/***' --exclude='frameset/***' --exclude='result/***' --include='*/' --include='*.log' --include='*.done' \
+  --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' --include='seq/ply/***' --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
 [ -f "$RUN/out/ALL_DONE" ] && say "DONE: $RUN/out/orbit/orbit.mp4" || say "job ended without ALL_DONE, see $RUN/run.log"
 [ "${KEEP:-0}" = 1 ] && say "KEEP=1: instance $ID left running" || down
 trap - EXIT
