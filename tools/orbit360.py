@@ -3,9 +3,12 @@
 Renders the per-frame 4D splat while the camera circles the performer: splat frame i is drawn at orbit angle
 360 * turns * i / N, starting on 4DAnyone camera 0 (the camera facing the source view) and turning about the vertical
 axis through the performer. Writes out_dir/orbit.mp4 (24 fps, H.264) and out_dir/orbit_sheet.jpg.
+Renders base colour only by default (ORBIT_SH=0): the view-dependent SH terms overfit at the silhouette and show as a
+teal fringe from side angles. ORBIT_SH=3 renders the full trained colour.
 """
 import glob
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -62,7 +65,7 @@ def cam(a, g):
     M[:3, :3] = R
     M[:3, 3] = c - R @ c
     vm = torch.tensor(np.linalg.inv(V @ M @ c2w0), dtype=torch.float32, device="cuda")[None]
-    return render(g, vm, K, W, H)
+    return render(g, vm, K, W, H, sh_degree=int(os.environ.get("ORBIT_SH", "0")))
 
 
 pr = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
