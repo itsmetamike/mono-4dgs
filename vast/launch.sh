@@ -3,7 +3,7 @@
 # Rents one Vast.ai GPU, installs the pipeline (remote/setup.sh), runs it (remote/run.sh), copies the results back to
 # runs/<run_name>/ and destroys the instance. A budget guard destroys the box once max_usd (default 15) would be passed.
 # Needs: vastai CLI with an API key (~/.config/vastai/vast_api_key), an ssh key registered with Vast, SMPLX_DIR set to
-# your unpacked smplx folder. PILOT=1 passes through to run.sh. Optional NOTIFY="cmd" gets each status line as $1.
+# your unpacked smplx folder. PILOT=1 passes through to run.sh. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
 set -euo pipefail
 VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
 HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
@@ -31,6 +31,9 @@ fi
 DPH=$(cat "$RUN/dph"); T_START=$(cat "$RUN/t_start")
 spent() { python3 -c "print(round(($(date +%s)-$T_START)/3600*$DPH,2))"; }
 down() { $VAST destroy instance "$ID" >/dev/null 2>&1 && say "instance $ID destroyed (spent ~\$$(spent))"; rm -f "$RUN/instance_id"; }
+# any exit (error, Ctrl-C, kill) destroys the box unless KEEP=1: a crashed launcher must never leave a GPU billing
+trap '[ "${KEEP:-0}" = 1 ] || [ ! -f "$RUN/instance_id" ] || down' EXIT INT TERM
+MAX_HOURS=${MAX_HOURS:-$(python3 -c "print(round($MAX_USD/$DPH,2))")}
 
 for i in $(seq 120); do
   S=$($VAST show instance "$ID" --raw 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('actual_status'), d.get('public_ipaddr'), (d.get('ports') or {}).get('22/tcp',[{}])[0].get('HostPort'))" || true)
@@ -53,6 +56,7 @@ fi
 LAST=""
 while true; do
   if python3 -c "import sys;sys.exit(0 if $(spent) + $DPH*0.25 < $MAX_USD else 1)"; then :; else say "budget guard hit at \$$(spent)"; break; fi
+  if python3 -c "import sys;sys.exit(0 if ($(date +%s)-$T_START)/3600 < $MAX_HOURS else 1)"; then :; else say "time cap ${MAX_HOURS} h hit"; break; fi
   P=$($SSH "tail -1 /workspace/out/progress.log 2>/dev/null || tail -1 /workspace/setup.log; test -f /workspace/JOB_EXIT && echo JOB_EXIT" 2>/dev/null || echo "ssh failed")
   NOW=$(echo "$P" | grep -v JOB_EXIT | tail -1)
   [ "$NOW" != "$LAST" ] && say "$NOW (spent ~\$$(spent))" && LAST=$NOW
@@ -67,3 +71,4 @@ eval $RSP --include='*/' --include='*.log' --include='*.done' --include='ALL_DON
   --include='seq/ply/***' --exclude='views/***' --exclude='frameset/***' --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
 [ -f "$RUN/out/ALL_DONE" ] && say "DONE: $RUN/out/orbit/orbit.mp4" || say "job ended without ALL_DONE, see $RUN/run.log"
 [ "${KEEP:-0}" = 1 ] && say "KEEP=1: instance $ID left running" || down
+trap - EXIT
