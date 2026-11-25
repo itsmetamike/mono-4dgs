@@ -50,6 +50,7 @@ if ! stage export; then
   $PY -c "import json;c=json.load(open('$OUT/views/cameras.json'));[x.update(video='videos/dense/%02d.mp4'%x['camera_id']) for x in c['cameras']];json.dump(c,open('$RES/cameras.json','w'))"
   (cd "$SK" && $PY tools/export_splat_frameset.py --backend-root "$SK/vendored/4danyone" --foreground-model-dir "$FDA/models/birefnet" \
      --result-dir "$RES" --out-root "$OUT/frameset" --frames $FRAMES --batch 2 --device cuda:0) > "$OUT/export.log" 2>&1 || { tail -20 "$OUT/export.log"; exit 1; }
+  $PY "$REPO/tools/make_skeleton.py" "$FDA" "$OUT/views" "$OUT/frameset" >> "$OUT/export.log" 2>&1 || { tail -20 "$OUT/export.log"; exit 1; }
   mark export; log "export: $(ls -d "$OUT"/frameset/frame_* | wc -l) frames in $(( ($(date +%s)-T0)/60 )) min"
 fi
 
@@ -58,6 +59,7 @@ if ! stage train; then
   (cd "$SK" && $PY -u tools/run_splat_training.py train "$OUT/frameset" -o "$OUT/seq" --quality best --fps 30 \
      --perceptual-weights "$FDA/models/perceptual/imagenet-vgg-verydeep-19-conv.safetensors") > "$OUT/train.log" 2>&1 || { tail -20 "$OUT/train.log"; exit 1; }
   grep -q "ghost fix: warm opacity x$SK_WARM_DECAY" "$OUT/train.log" || { log "ghost fix not active"; exit 1; }
+  grep -q "advect on" "$OUT/train.log" || { log "advect not active (no skeleton.npz)"; exit 1; }
   mark train; log "train: $(ls "$OUT"/seq/ply/frame_*.ply | wc -l) splats in $(( ($(date +%s)-T0)/60 )) min"
 fi
 
