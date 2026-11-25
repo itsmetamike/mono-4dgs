@@ -25,12 +25,14 @@ log "ComfyUI-SplatKit @ $SK_COMMIT + ghost fix"
 (cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-ghost-fix.patch" 2>/dev/null \
    && git apply "$REPO/patches/splatkit-ghost-fix.patch" || grep -q "ghost fix" core/splatting/training/trainer.py; })
 
+# SplatKit's vendored exporter runs in the 4DAnyone env (as on our own box). Its own requirements pin
+# transformers<5, which clashes with 4DAnyone's 5.17 pin, so they are not installed.
 log "python env (torch 2.8 cu128, 4DAnyone, gsplat 1.4, SAM 2.1)"
 [ -x venv/bin/python ] || uv venv -q -p 3.11 venv
 PY=$WORK/venv/bin/python
 TI="--extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match"
 uv pip install -q --python $PY $TI "torch==2.8.0" "torchvision==0.23.0"
-uv pip install -q --python $PY $TI -r 4DAnyone/requirements.txt -r ComfyUI-SplatKit/vendored/4danyone/requirements.txt
+uv pip install -q --python $PY $TI -r 4DAnyone/requirements.txt
 uv pip install -q --python $PY $TI "gsplat==1.4.0" "pytorch-msssim==1.0.0" plyfile ninja iopath
 SAM2_BUILD_CUDA=0 uv pip install -q --python $PY --no-deps "git+https://github.com/facebookresearch/sam2.git"
 

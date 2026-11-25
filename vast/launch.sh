@@ -9,28 +9,39 @@ VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
 HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
 VAST=${VAST:-vastai}; KEY=${VAST_SSH_KEY:-$HOME/.ssh/id_ed25519}; SMPLX_DIR=${SMPLX_DIR:?set SMPLX_DIR to your smplx folder}
 IMAGE=${IMAGE:-pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel}
-GPUS=${GPUS:-"RTX_4090 L40S RTX_A6000 A40 RTX_3090"}
+GPUS=${GPUS:-"RTX_4090 L40S RTX_A6000 A40 RTX_3090"}; DISK=${DISK:-120}
 say() { echo "$(date '+%F %T') $*" | tee -a "$RUN/launch.log"; [ -n "${NOTIFY:-}" ] && $NOTIFY "vast $NAME: $*" >/dev/null 2>&1 || true; }
 
 ID=$(cat "$RUN/instance_id" 2>/dev/null || true)
 if [ -z "$ID" ]; then
   CREDIT=$($VAST show user --raw | python3 -c "import json,sys;print(round(json.load(sys.stdin).get('credit',0),2))")
   say "credit \$$CREDIT, budget \$$MAX_USD"
-  OFFER=$($VAST search offers "num_gpus=1 gpu_ram>=24 reliability>0.98 inet_down>=500 disk_space>=160 cuda_vers>=12.8 direct_port_count>=1 rentable=true verified=true" -o dph --raw \
+  # rank by estimated total: GPU hours for a full run on that card + ~40 GB of downloads (some hosts charge per GB)
+  OFFER=$($VAST search offers "num_gpus=1 gpu_ram>=24 reliability>0.98 inet_down>=500 disk_space>=$DISK cuda_vers>=12.8 direct_port_count>=1 rentable=true verified=true" -o dph --raw \
     | GPUS="$GPUS" python3 -c "
 import json,os,sys
+hours={'RTX 4090':3.5,'L40S':3.5,'RTX A6000':5,'A40':5,'RTX 3090':5}
 ok=[g.replace('_',' ') for g in os.environ['GPUS'].split()]
 o=[x for x in json.load(sys.stdin) if x['gpu_name'] in ok]
-o.sort(key=lambda x:(ok.index(x['gpu_name']), x['dph_total']))
-x=o[0]; print(x['id'], x['dph_total'], x['gpu_name'].replace(' ','_'))")
-  read OID DPH GPU <<<"$OFFER"
-  say "renting offer $OID: $GPU at \$$DPH/h (budget = $(python3 -c "print(round($MAX_USD/$DPH,1))") h)"
-  ID=$($VAST create instance "$OID" --image "$IMAGE" --disk 160 --ssh --direct --raw | python3 -c "import json,sys;print(json.load(sys.stdin)['new_contract'])")
+for x in o: x['est']=x['dph_total']*hours.get(x['gpu_name'],5)+(x.get('inet_down_cost') or 0)*40
+o.sort(key=lambda x:x['est'])
+x=o[0]; print(x['id'], x['dph_total'], x['gpu_name'].replace(' ','_'), round(x['est'],2))")
+  read OID DPH GPU EST <<<"$OFFER"
+  say "renting offer $OID: $GPU at \$$DPH/h, est. full run \$$EST (budget = $(python3 -c "print(round($MAX_USD/$DPH,1))") h)"
+  ID=$($VAST create instance "$OID" --image "$IMAGE" --disk $DISK --ssh --direct --raw | python3 -c "import json,sys;print(json.load(sys.stdin)['new_contract'])")
   echo "$ID" > "$RUN/instance_id"; echo "$DPH" > "$RUN/dph"; date +%s > "$RUN/t_start"
 fi
 DPH=$(cat "$RUN/dph"); T_START=$(cat "$RUN/t_start")
 spent() { python3 -c "print(round(($(date +%s)-$T_START)/3600*$DPH,2))"; }
-down() { $VAST destroy instance "$ID" >/dev/null 2>&1 && say "instance $ID destroyed (spent ~\$$(spent))"; rm -f "$RUN/instance_id"; }
+# destroy (-y: without it the CLI prompts and aborts) and confirm the instance is really gone before reporting it
+down() {
+  for t in 1 2 3 4 5; do
+    $VAST destroy instance "$ID" -y >/dev/null 2>&1 || true; sleep 15
+    if ! $VAST show instances --raw | python3 -c "import json,sys;sys.exit(0 if any(str(x['id'])=='$ID' for x in json.load(sys.stdin)) else 1)"; then
+      say "instance $ID destroyed, confirmed gone (GPU time ~\$$(spent))"; mv -f "$RUN/instance_id" "$RUN/instance_id.destroyed"; return 0; fi
+  done
+  say "WARNING: instance $ID still listed after 5 destroy attempts, destroy it by hand NOW"; return 1
+}
 # any exit (error, Ctrl-C, kill) destroys the box unless KEEP=1: a crashed launcher must never leave a GPU billing
 trap '[ "${KEEP:-0}" = 1 ] || [ ! -f "$RUN/instance_id" ] || down' EXIT INT TERM
 MAX_HOURS=${MAX_HOURS:-$(python3 -c "print(round($MAX_USD/$DPH,2))")}
