@@ -57,7 +57,7 @@ LAST=""
 while true; do
   if python3 -c "import sys;sys.exit(0 if $(spent) + $DPH*0.25 < $MAX_USD else 1)"; then :; else say "budget guard hit at \$$(spent)"; break; fi
   if python3 -c "import sys;sys.exit(0 if ($(date +%s)-$T_START)/3600 < $MAX_HOURS else 1)"; then :; else say "time cap ${MAX_HOURS} h hit"; break; fi
-  P=$($SSH "tail -1 /workspace/out/progress.log 2>/dev/null || tail -1 /workspace/setup.log; test -f /workspace/JOB_EXIT && echo JOB_EXIT" 2>/dev/null || echo "ssh failed")
+  P=$($SSH "tail -1 /workspace/out/progress.log 2>/dev/null || tail -1 /workspace/setup.log; test -f /workspace/JOB_EXIT && echo JOB_EXIT; true" 2>/dev/null || echo "ssh failed")
   NOW=$(echo "$P" | grep -v JOB_EXIT | tail -1)
   [ "$NOW" != "$LAST" ] && say "$NOW (spent ~\$$(spent))" && LAST=$NOW
   echo "$P" | grep -q JOB_EXIT && break
