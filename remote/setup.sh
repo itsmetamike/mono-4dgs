@@ -1,6 +1,6 @@
 #!/bin/bash
 # remote/setup.sh: one-time install on a fresh GPU box (tested target: Vast.ai, pytorch/pytorch CUDA 12.8 devel image).
-# Installs 4DAnyone (pinned) + ComfyUI-SplatKit's trainer (pinned, with the ghost-fix patch) into one venv and downloads
+# Installs 4DAnyone (pinned) + ComfyUI-SplatKit's trainer (pinned, with the warm-start patch) into one venv and downloads
 # every public model. SMPL-X is licensed and not downloadable without an account: put the unpacked smplx/ folder at
 # $WORK/smplx before running (launch.sh copies it from your machine).
 set -euo pipefail
@@ -20,10 +20,10 @@ log "4DAnyone @ $FDA_COMMIT"
 [ -d 4DAnyone ] || git clone -q https://github.com/ant-research/4DAnyone.git
 (cd 4DAnyone && git checkout -q $FDA_COMMIT && git submodule update -q --init third_party/GVHMR)
 
-log "ComfyUI-SplatKit @ $SK_COMMIT + ghost fix"
+log "ComfyUI-SplatKit @ $SK_COMMIT + warm start"
 [ -d ComfyUI-SplatKit ] || git clone -q https://github.com/mickmumpitz/ComfyUI-SplatKit.git
-(cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-ghost-fix.patch" 2>/dev/null \
-   && git apply "$REPO/patches/splatkit-ghost-fix.patch" || grep -q "ghost fix" core/splatting/training/trainer.py; })
+(cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-warm-start.patch" 2>/dev/null \
+   && git apply "$REPO/patches/splatkit-warm-start.patch" || grep -q "warm start: opacity" core/splatting/training/trainer.py; })
 
 # SplatKit's vendored exporter runs in the 4DAnyone env (as on our own box). Its own requirements pin
 # transformers<5, which clashes with 4DAnyone's 5.17 pin, so they are not installed.

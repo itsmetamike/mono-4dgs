@@ -21,7 +21,7 @@
                      if prev is not None:
                          advected = self._advect(prev, f)
                      n, grow = self._plan_frame(prev, f)
-+                    _warm_decay(self.model)                 # ghost fix 11-18: leftovers must re-earn opacity
++                    _warm_decay(self.model)                 # warm start: carried-over gaussians re-earn opacity
                      self._open_warm_window(n, densify=grow != "still")
                  if pending is not None:
                      images = self.fs.gpu_images(pending.result(), self.device)
@@ -31,15 +31,15 @@
          return ", ".join(parts) if parts else "nothing"
 +
 +
-+# ---- ghost fix 11-18 (freddie): warm-start leftovers piled up 68k -> 300k gaussians because opacity is never reset
-+# mid-sequence. On every warm frame: halve every opacity before the window opens (needed gaussians recover in a few
++# ---- warm start: every frame starts from the one before. Opacity is otherwise never reset mid-sequence, so on every
++# warm frame: scale every opacity before the window opens (needed gaussians recover in a few
 +# hundred steps, stale ones fade and the per-frame clean prunes them under 0.05), and during the warm frame add
 +# MCMC-style L1 on opacity and scale plus a hinge on sheet/needle shapes (longest/shortest axis over SK_ANISO_MAX).
 +import os as _os
 +_DECAY = float(_os.environ.get("SK_WARM_DECAY", "0.5")); _OPA = float(_os.environ.get("SK_OPA_REG", "0.01"))
 +_SCL = float(_os.environ.get("SK_SCALE_REG", "0.01")); _ANI = float(_os.environ.get("SK_ANISO_REG", "0.01"))
 +_ANI_MAX = float(_os.environ.get("SK_ANISO_MAX", "10"))
-+print(f"ghost fix: warm opacity x{_DECAY}, opacity L1 {_OPA}, scale L1 {_SCL}, anisotropy hinge {_ANI} over {_ANI_MAX}", flush=True)
++print(f"warm start: opacity x{_DECAY}, opacity L1 {_OPA}, scale L1 {_SCL}, anisotropy hinge {_ANI} over {_ANI_MAX}", flush=True)
 +
 +@torch.no_grad()
 +def _warm_decay(model):

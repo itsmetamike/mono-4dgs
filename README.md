@@ -31,17 +31,17 @@ budget, and destroys the instance when it finishes or fails, checking that it is
    -10, 15 and 35 degrees).
 4. **Frameset**: [ComfyUI-SplatKit](https://github.com/mickmumpitz/ComfyUI-SplatKit) exports the views as per-frame
    training sets (BiRefNet mattes + cameras).
-5. **Train**: SplatKit's per-frame trainer, warm-started frame to frame, with our ghost fix (below).
+5. **Train**: SplatKit's per-frame trainer, warm-started frame to frame (below).
 6. **Render**: orbit video, 1080x1920, 24 fps, base colour only (see below).
 
-## Ghost fix
+## Frame-to-frame training
 
-Warm-starting each frame from the previous one leaves stale gaussians behind. They pile up (68k -> 300k by frame 50)
-and show as translucent sheets from in-between angles. `patches/splatkit-ghost-fix.patch` multiplies every opacity by
-0.7 at the start of each warm frame, so gaussians that are still needed earn their opacity back within a few hundred
-steps and stale ones fade below the prune threshold. It also adds small L1 penalties on opacity and scale, and a hinge
-on needle/sheet shapes. With it the count stays near 30k and the ghost is gone. Tune with `SK_WARM_DECAY`,
-`SK_OPA_REG`, `SK_SCALE_REG`, `SK_ANISO_REG`.
+Frame 0 trains from scratch (30,000 steps). Every frame after starts from the one before and trains for 2,000 steps,
+so each frame costs about half a minute. At the start of each frame every opacity is scaled by 0.7: gaussians that are
+still needed earn their opacity back within a few hundred steps, and the ones the new pose no longer uses fade below
+the prune threshold. Small L1 penalties on opacity and scale, and a hinge on needle and sheet shapes, keep the splat
+lean. The count holds near 23,000 for the whole clip. This lives in `patches/splatkit-warm-start.patch`; tune it with
+`SK_WARM_DECAY`, `SK_OPA_REG`, `SK_SCALE_REG`, `SK_ANISO_REG`.
 
 ## Colour fringe
 
@@ -73,6 +73,12 @@ COMFYUI=~/ComfyUI python tools/demo_finish.py runs/full/out/orbit/orbit.mp4 demo
 python tools/ply2splat.py runs/full/out/seq/ply viewer/splat
 cd viewer && python -m http.server 8000
 ```
+
+## Project page
+
+`site/` is the project page (https://itsmetamike.github.io/mono-4dgs/): the source video and the live 4D splat on one
+clock, plus the five steps. Serve it with the splats from `tools/ply2splat.py` in `site/splat/`. `tools/make_site_media.py`
+rebuilds the step clips from a run.
 
 ## Licences
 

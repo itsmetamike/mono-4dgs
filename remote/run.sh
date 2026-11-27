@@ -4,7 +4,7 @@
 #   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer
 #   3. 4DAnyone: 48 generated camera views   (16 per ring at -10, 15, 35 degrees)
 #   4. SplatKit frameset export (BiRefNet mattes, camera json)
-#   5. SplatKit per-frame trainer, "best", with the ghost fix (warm opacity x0.7, opacity/scale/shape penalties 0.005)
+#   5. SplatKit per-frame trainer, "best", warm-started frame to frame (opacity x0.7 per frame, opacity/scale/shape penalties 0.005)
 #   6. orbit render, 1080x1920
 # PILOT=1: 24 views and frames 0-10 only, to prove the box end to end before paying for the full run.
 # Every stage writes a done-marker in out_dir, so a rerun resumes where it stopped.
@@ -58,7 +58,7 @@ if ! stage train; then
   T0=$(date +%s)
   (cd "$SK" && $PY -u tools/run_splat_training.py train "$OUT/frameset" -o "$OUT/seq" --quality best --fps 30 \
      --perceptual-weights "$FDA/models/perceptual/imagenet-vgg-verydeep-19-conv.safetensors") > "$OUT/train.log" 2>&1 || { tail -20 "$OUT/train.log"; exit 1; }
-  grep -q "ghost fix: warm opacity x$SK_WARM_DECAY" "$OUT/train.log" || { log "ghost fix not active"; exit 1; }
+  grep -q "warm start: opacity x$SK_WARM_DECAY" "$OUT/train.log" || { log "warm start patch not active"; exit 1; }
   grep -q "advect on" "$OUT/train.log" || { log "advect not active (no skeleton.npz)"; exit 1; }
   mark train; log "train: $(ls "$OUT"/seq/ply/frame_*.ply | wc -l) splats in $(( ($(date +%s)-T0)/60 )) min"
 fi
