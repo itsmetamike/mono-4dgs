@@ -1,12 +1,11 @@
 # one video -> 4D splat, on a rented GPU
 
 Give it one video of a person. It builds a 4D gaussian splat of them (one splat per frame, 121 frames) and renders a
-360 orbit while they move. The whole thing runs on a single rented Vast.ai GPU and tears the box down afterwards.
+360 orbit while they move. Built to run on [Vast.ai](https://cloud.vast.ai/?ref_id=879419): one rented GPU does the
+whole job, and the box is destroyed afterwards.
 
-**Try it:** [interactive 4D viewer](https://itsmetamike.github.io/vast-4dsplat/) (drag to orbit while she moves).
+**Try it:** [interactive 4D viewer](https://itsmetamike.github.io/vast-4dsplat/) (drag to orbit while it plays).
 Source clip: [Pexels 5510095](https://www.pexels.com/video/a-woman-stretching-5510095/).
-
-New to Vast? [Sign up with this link](https://cloud.vast.ai/?ref_id=879419) (referral).
 
 ## What it costs
 
