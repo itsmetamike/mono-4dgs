@@ -4,7 +4,7 @@ Give it one video of a person. It builds a 4D gaussian splat of them (one splat 
 360 orbit while they move. Built to run on [Vast.ai](https://cloud.vast.ai/?ref_id=879419): one rented GPU does the
 whole job, and the box is destroyed afterwards.
 
-**Try it:** [interactive 4D viewer](https://itsmetamike.github.io/vast-4dsplat/) (drag to orbit while it plays).
+**Try it:** [interactive 4D viewer](https://itsmetamike.github.io/mono-4dgs/) (drag to orbit while it plays).
 Source clip: [Pexels 5510095](https://www.pexels.com/video/a-woman-stretching-5510095/).
 
 ## What it costs
