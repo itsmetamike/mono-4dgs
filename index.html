@@ -1,68 +1,165 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>4D Splat Viewer</title>
-<style>
-html,body{margin:0;height:100%;background:#000;color:#cfff3a;font:14px system-ui,sans-serif;overflow:hidden}
-canvas{display:block}
-#ui{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.6)}
-#ui button{background:#cfff3a;color:#000;border:0;border-radius:6px;padding:6px 12px;font-weight:600}
-#ui input{flex:1}
-#msg{position:fixed;top:10px;left:16px}
-</style>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mono-4dgs | One video in. A 4D splat out.</title>
+<meta name="description" content="Turn one video of a person into a 4D gaussian splat: a splat for every frame, orbit it while it plays. Runs end to end on one rented GPU.">
+<link rel="icon" href="media/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=1">
 <script type="importmap">{"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
 "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/",
 "@sparkjsdev/spark":"https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@0.1.10/dist/spark.module.js"}}</script>
-</head><body>
-<div id="msg">loading…</div>
-<div id="ui"><button id="play">pause</button><input id="t" type="range" min="0" max="0" value="0"><span id="fi">0</span>
-<label><input id="spin" type="checkbox"> spin</label></div>
-<script type="module">
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { SplatMesh } from "@sparkjsdev/spark";
-const meta = await (await fetch("splat/meta.json")).json();
-const N = meta.frames, FPS = 30;
-const renderer = new THREE.WebGLRenderer({ antialias: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-document.body.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 100);
-const target = new THREE.Vector3(0, 0.9, 0);
-camera.position.set(0, 1.0, 3.6);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(target); controls.enableDamping = true; controls.update();
-const root = new THREE.Group();
-root.rotation.x = Math.PI;              // ply is 3DGS y-down
-root.position.set(-meta.center[0], 0, meta.center[2]);  // centre the performer on the up axis (after the x flip)
-document.getElementById("t").max = N - 1;
-scene.add(root);
-const frames = new Array(N);
-let loaded = 0, cur = 0, playing = true, last = performance.now(), acc = 0;
-const msg = document.getElementById("msg"), slider = document.getElementById("t"), fi = document.getElementById("fi");
-function show(i) {
-  if (frames[cur]) frames[cur].visible = false;
-  let j = i; while (j > 0 && !frames[j]) j--;   // fall back to nearest loaded frame
-  if (frames[j]) frames[j].visible = true;
-  cur = j; slider.value = i; fi.textContent = i;
-}
-async function load(i) {
-  const m = new SplatMesh({ url: `splat/f${String(i).padStart(3, "0")}.splat` });
-  m.visible = false; root.add(m); await m.initialized;
-  frames[i] = m; loaded++;
-  msg.textContent = loaded < N ? `loading frames ${loaded}/${N}` : "drag to orbit · scroll to zoom";
-  if (i === 0) show(0);
-}
-(async () => { for (let i = 0; i < N; i += 4) await Promise.all([0, 1, 2, 3].filter(k => i + k < N).map(k => load(i + k))); })();
-document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "pause" : "play"; };
-slider.oninput = () => { playing = false; document.getElementById("play").textContent = "play"; show(+slider.value); };
-let t = 0;
-addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-renderer.setAnimationLoop(now => {
-  const dt = (now - last) / 1000; last = now;
-  if (playing && loaded === N) { acc += dt; if (acc >= 1 / FPS) { acc %= 1 / FPS; show((+slider.value + 1) % N); } }
-  if (document.getElementById("spin").checked) root.rotation.y += dt * 0.4;
-  controls.update(); renderer.render(scene, camera);
-});
-</script></body></html>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="mono-4dgs, back to top">mono-4dgs</a>
+    <nav aria-label="Sections">
+      <a href="#workflow">How it works</a>
+      <a href="#gpu">One GPU</a>
+      <a href="#limitations">Limitations</a>
+      <a href="#run">Run it</a>
+      <a class="nav-cta" href="https://github.com/itsmetamike/mono-4dgs">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top" aria-label="mono-4dgs live 4D viewer">
+  <div class="hero-frame" id="stage">
+    <canvas id="splat" aria-label="4D splat viewer: drag to orbit"></canvas>
+    <figure class="ref" id="ref-box">
+      <video id="ref" src="media/ref.mp4" muted playsinline loop preload="auto" aria-label="Source video, frame-locked to the splat"></video>
+      <figcaption>Source video</figcaption>
+    </figure>
+    <p class="hint" id="hint">drag to orbit · scroll to zoom</p>
+    <div class="loadgate" id="loadgate" hidden>
+      <button class="button" id="loadfull" type="button">Load the full 4D clip (90 MB)</button>
+    </div>
+  </div>
+  <div class="hero-controls" role="group" aria-label="Playback">
+    <div class="row">
+      <button class="button play" id="play" type="button" aria-pressed="true">Pause</button>
+      <div class="scrub">
+        <div class="loaded" id="loaded"></div>
+        <input id="t" type="range" min="0" max="120" value="0" aria-label="Frame">
+      </div>
+      <span class="counter" id="counter">000 / 120</span>
+    </div>
+    <div class="row toggles">
+      <button class="toggle" id="match" type="button" aria-pressed="false">Match source camera</button>
+      <button class="toggle" id="spin" type="button" aria-pressed="true">Spin</button>
+      <span class="status" id="status">loading 0 / 121</span>
+    </div>
+  </div>
+  <div class="wrap hero-copy">
+    <div class="hero-text">
+      <h1>One video in. A 4D splat out.</h1>
+      <ul class="badges" aria-label="Facts">
+        <li>121 frames</li>
+        <li>48 camera views</li>
+        <li>A splat per frame</li>
+        <li class="feat">$1.78 on one RTX 4090</li>
+      </ul>
+    </div>
+    <div class="actions">
+      <a class="button" href="https://github.com/itsmetamike/mono-4dgs">View on GitHub</a>
+      <a class="button secondary" href="#workflow">How it works</a>
+      <a class="button secondary" href="#run">Run it</a>
+    </div>
+  </div>
+</section>
+
+<section id="workflow" class="wrap section" aria-labelledby="workflow-title">
+  <h2 id="workflow-title">How it works</h2>
+  <div class="steps" role="tablist" aria-label="Pipeline steps">
+    <button class="step-tab" role="tab" aria-selected="true" aria-controls="step-panel" data-step="0"><span>01</span> Mask</button>
+    <button class="step-tab" role="tab" aria-selected="false" aria-controls="step-panel" data-step="1"><span>02</span> 48 views</button>
+    <button class="step-tab" role="tab" aria-selected="false" aria-controls="step-panel" data-step="2"><span>03</span> Body</button>
+    <button class="step-tab" role="tab" aria-selected="false" aria-controls="step-panel" data-step="3"><span>04</span> Splats</button>
+    <button class="step-tab" role="tab" aria-selected="false" aria-controls="step-panel" data-step="4"><span>05</span> Orbit</button>
+  </div>
+  <div class="step-panel" id="step-panel" role="tabpanel">
+    <div class="step-stage" id="step-stage"></div>
+    <div class="step-copy">
+      <h3 id="step-title"></h3>
+      <p id="step-text"></p>
+    </div>
+  </div>
+</section>
+
+<section id="gpu" class="wrap section" aria-labelledby="gpu-title">
+  <h2 id="gpu-title">Built to run on one rented GPU</h2>
+  <ol class="flow">
+    <li><span>01</span><b>Rent</b>Picks the cheapest GPU offer for the job: price per hour times the expected hours, plus transfer fees.</li>
+    <li><span>02</span><b>Set up</b>Installs every model on the box in about 10 minutes.</li>
+    <li><span>03</span><b>Run</b>Mask, 48 views, body fit, a splat per frame, orbit render.</li>
+    <li><span>04</span><b>Bring it home</b>Pulls the splats, the orbit and the logs back to your machine.</li>
+    <li><span>05</span><b>Destroy</b>Deletes the box and checks it is really gone. A budget cap stops it early if needed.</li>
+  </ol>
+  <div class="two-col cost">
+    <table>
+      <caption>The demo run, one RTX 4090 at $0.47/h</caption>
+      <tbody>
+        <tr><th scope="row">Setup</th><td>10 min</td></tr>
+        <tr><th scope="row">48 views</th><td>50 min</td></tr>
+        <tr><th scope="row">Frameset export</th><td>9 min</td></tr>
+        <tr><th scope="row">Training, 121 frames</th><td>79 min</td></tr>
+        <tr class="total"><th scope="row">Total</th><td>2 h 28 min · <em class="hl">$1.78</em> all in</td></tr>
+      </tbody>
+    </table>
+    <div class="prose">
+      <p>One script does the whole job: rent, set up, run every step, bring the splats home, destroy the box. No GPU of your own needed.</p>
+      <p>Built to run on <a class="inline" href="https://cloud.vast.ai/?ref_id=879419">Vast.ai</a> (referral link).</p>
+    </div>
+  </div>
+</section>
+
+<section id="limitations" class="wrap section" aria-labelledby="limits-title">
+  <h2 id="limits-title">Limitations</h2>
+  <ul class="feature-grid">
+    <li><b>The subject only</b>No room or background is built. The splat is the person, on black.</li>
+    <li><b>Base colour</b>Splats render their base colour only, so shiny clothes lose a little sheen from the side.</li>
+    <li><b>121 frames per clip</b>About 4 seconds at 30 fps. Longer clips need splitting.</li>
+    <li><b>Generated angles</b>The back and sides come from generated views, not filmed ones, so unseen detail is a best guess.</li>
+    <li><b>Fast motion</b>Quick spins and fast arms blur across frames.</li>
+    <li><b>24 GB GPU</b>The full run needs a 24 GB card such as an RTX 4090 or 3090.</li>
+  </ul>
+</section>
+
+<section id="run" class="wrap section" aria-labelledby="run-title">
+  <h2 id="run-title">Run it</h2>
+  <ol class="install-steps">
+    <li>Install the Vast CLI and add your key: <code>pip install vastai &amp;&amp; vastai set api-key &lt;key&gt;</code></li>
+    <li>Get SMPL-X (licensed) from <a href="https://smpl-x.is.tue.mpg.de/">smpl-x.is.tue.mpg.de</a> and point <code>SMPLX_DIR</code> at it.</li>
+    <li>Prove the box with a short pilot: <code>PILOT=1 vast/launch.sh my_clip.mp4 pilot 3</code></li>
+    <li>Run the full clip with a budget cap: <code>vast/launch.sh my_clip.mp4 full 15</code></li>
+  </ol>
+  <p class="fine">Results land in <code>runs/&lt;name&gt;/out/</code>. Any Linux box with a 24 GB NVIDIA GPU works too: <code>bash remote/setup.sh &amp;&amp; bash remote/run.sh video.mp4 out</code></p>
+  <div class="links"><a href="https://github.com/itsmetamike/mono-4dgs#readme">Full README →</a><a href="https://github.com/itsmetamike/mono-4dgs/tree/main/tools">Tools →</a></div>
+</section>
+
+<section id="credits" class="wrap section" aria-labelledby="credits-title">
+  <h2 id="credits-title">Credits</h2>
+  <ul class="feature-grid">
+    <li><b>4DAnyone</b>ant-research. The 48 synced views and the body fit.</li>
+    <li><b>ComfyUI-SplatKit</b>mickmumpitz, MIT. The per-frame splat trainer.</li>
+    <li><b>SAM 2.1</b>Meta, Apache 2.0. The masks.</li>
+    <li><b>GVHMR + SMPL-X</b>The body model. SMPL-X is licensed separately.</li>
+    <li><b>RIFE</b>The smooth in-betweens in the orbit render.</li>
+    <li><b>Spark + three.js</b>The web viewer.</li>
+  </ul>
+  <p class="fine">Footage: <a href="https://www.pexels.com/video/a-woman-stretching-5510095/">Pexels 5510095</a>. This repo: MIT. Every model keeps its own licence; check them before commercial use.</p>
+</section>
+</main>
+
+<footer class="wrap">
+  <a class="maker" href="https://github.com/itsmetamike"><img src="media/brand/brutus_labs.svg" alt="Brutus Labs" width="68" height="56"><span>by itsmetamike</span></a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
