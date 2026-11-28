@@ -79,15 +79,6 @@ if ! stage orbit; then
   mark orbit; log "orbit: $OUT/orbit/orbit.mp4"
 fi
 
-# web: the splats in the 32-byte web format (about 90 MB instead of 700 MB of .ply) plus the clips the page and README use,
-# so the pull home is small and the box can be destroyed sooner
-if ! stage web; then
-  $PY "$REPO/tools/ply2splat.py" "$OUT/seq/ply" "$OUT/web/splat" 0.02 > "$OUT/web.log" 2>&1 || { tail "$OUT/web.log"; exit 1; }
-  mkdir -p "$OUT/web/views" "$OUT/web/skeletons"
-  for k in $(seq -w 0 15); do cp "$OUT/views/videos/$k.mp4" "$OUT/web/views/" 2>/dev/null || true; done
-  for k in 00 02 04 08; do cp "$OUT/views/skeletons/$k.mp4" "$OUT/web/skeletons/" 2>/dev/null || true; done
-  mark web; log "web: $(du -sh "$OUT/web" | cut -f1)"
-fi
 if [ -n "${RIFE:-}" ] && ! stage smooth; then
   T0=$(date +%s)
   $PY "$REPO/tools/rife.py" "$OUT/orbit/orbit.mp4" "$OUT/orbit/orbit_smooth.mp4" --mul "$RIFE" --fps "${RIFE_FPS:-30}" \
