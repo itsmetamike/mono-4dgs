@@ -44,13 +44,20 @@ down() {
 }
 # any exit (error, Ctrl-C, kill) destroys the box unless KEEP=1: a crashed launcher must never leave a GPU billing
 trap '[ "${KEEP:-0}" = 1 ] || [ ! -f "$RUN/instance_id" ] || down' EXIT INT TERM
-MAX_HOURS=${MAX_HOURS:-$(python3 -c "print(round($MAX_USD/$DPH,2))")}
+MAX_HOURS_SET=${MAX_HOURS:-}; MAX_HOURS=${MAX_HOURS:-$(python3 -c "print(round($MAX_USD/$DPH,2))")}
 
 for i in $(seq 120); do
   S=$($VAST show instance "$ID" --raw 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('actual_status'), d.get('public_ipaddr'), (d.get('ports') or {}).get('22/tcp',[{}])[0].get('HostPort'))" || true)
   read ST IP PORT <<<"$S"; [ "$ST" = running ] && [ "$PORT" != None ] && break; sleep 10
 done
 [ "${ST:-}" = running ] || { say "instance never came up ($S)"; down; exit 1; }
+# the search price leaves out storage and transfer fees: from here the budget guard uses the instance's real hourly total
+# (GPU + storage) plus 10 % for per-GB transfer charges
+REAL=$($VAST show instance "$ID" --raw 2>/dev/null | python3 -c "import json,sys;print(round(json.load(sys.stdin).get('dph_total',0)*1.1,4))" || echo 0)
+if python3 -c "import sys;sys.exit(0 if $REAL > $DPH else 1)"; then
+  say "real rate \$$REAL/h incl. storage + transfer margin (search said \$$DPH/h)"; DPH=$REAL; echo "$DPH" > "$RUN/dph"
+  MAX_HOURS=${MAX_HOURS_SET:-$(python3 -c "print(round($MAX_USD/$DPH,2))")}
+fi
 SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 root@$IP"
 for i in $(seq 30); do $SSH true 2>/dev/null && break; sleep 10; done
 say "up: $IP:$PORT"
