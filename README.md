@@ -56,7 +56,12 @@ default; `ORBIT_SH=3` brings the full colour back.
 pip install vastai && vastai set api-key <key> && vastai create ssh-key "$(cat ~/.ssh/id_ed25519.pub)"
 SMPLX_DIR=/path/to/smplx PILOT=1 vast/launch.sh my_clip.mp4 pilot 3     # 24 views, 11 frames: proves the box
 SMPLX_DIR=/path/to/smplx          vast/launch.sh my_clip.mp4 full 15    # full run, $15 budget guard
+RIFE=4 BOUNCE=1 SMPLX_DIR=/path/to/smplx vast/launch.sh my_clip.mp4 full 15   # same, plus a smoothed orbit
 ```
+
+`RIFE=2|4` is optional: after the orbit it inserts RIFE 4.9 in-between frames on the rented GPU (about a minute,
+a few cents) and writes `orbit/orbit_smooth.mp4`; `BOUNCE=1` adds the reverse pass for a seamless loop, `RIFE_FPS` sets
+the output rate (default 30).
 
 Results land in `runs/<name>/out/` (orbit video, per-frame .ply splats, crop sheet, logs). SMPL-X is licensed: get it
 from https://smpl-x.is.tue.mpg.de/ and point `SMPLX_DIR` at the unpacked `smplx` folder.
@@ -66,8 +71,8 @@ To run on any Linux box with a 24 GB+ NVIDIA GPU instead: `bash remote/setup.sh 
 ## Finishing (runs locally, no GPU rental)
 
 ```bash
-# smooth demo video: RIFE x4 in-betweens plus a bounce loop (needs ComfyUI-Frame-Interpolation)
-COMFYUI=~/ComfyUI python tools/demo_finish.py runs/full/out/orbit/orbit.mp4 demo.mp4 4 30
+# smooth demo video: RIFE 4.9 in-betweens (x4) plus a bounce loop; weights: rife49.pth (see remote/setup.sh)
+python tools/rife.py runs/full/out/orbit/orbit.mp4 demo.mp4 --mul 4 --fps 30 --bounce --weights rife49.pth
 
 # web viewer: convert the per-frame splats (685 MB of .ply -> about 90 MB) and serve viewer/
 python tools/ply2splat.py runs/full/out/seq/ply viewer/splat

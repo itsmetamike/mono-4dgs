@@ -3,7 +3,7 @@
 # Rents one Vast.ai GPU, installs the pipeline (remote/setup.sh), runs it (remote/run.sh), copies the results back to
 # runs/<run_name>/ and destroys the instance. A budget guard destroys the box once max_usd (default 15) would be passed.
 # Needs: vastai CLI with an API key (~/.config/vastai/vast_api_key), an ssh key registered with Vast, SMPLX_DIR set to
-# your unpacked smplx folder. PILOT=1 passes through to run.sh. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
+# your unpacked smplx folder. PILOT=1 passes through to run.sh. RIFE=2|4 (+ BOUNCE=1, RIFE_FPS) adds a smoothed orbit, orbit/orbit_smooth.mp4. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
 set -euo pipefail
 VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
 HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
@@ -60,7 +60,7 @@ if ! $SSH test -f /workspace/STARTED 2>/dev/null; then
   eval $RS --exclude runs --exclude .git "$HERE/" root@$IP:/workspace/pipeline/
   eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
   eval $RS "$VID" root@$IP:/workspace/input.mp4
-  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
+  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'export RIFE=${RIFE:-} BOUNCE=${BOUNCE:-0} RIFE_FPS=${RIFE_FPS:-30}; bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
   say "setup + run started"
 fi
 
@@ -79,8 +79,9 @@ say "pulling results"
 RSP="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
 eval $RSP root@$IP:/workspace/'{setup.log,run.log}' "$RUN/" || true
 # excludes first: rsync uses the first matching rule, so views/ and frameset/ must be dropped before *.mp4 / *.jpg match
-eval $RSP --exclude='views/***' --exclude='frameset/***' --exclude='result/***' --include='*/' --include='*.log' --include='*.done' \
-  --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' --include='seq/ply/***' --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
+eval $RSP --exclude='/views/***' --exclude='/frameset/***' --exclude='/result/***' --include='*/' --include='*.log' --include='*.done' \
+  --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' --include='web/***' --include='crop/***' \
+  $([ "${PULL_PLY:-0}" = 1 ] && echo "'--include=seq/ply/***'") --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
 [ -f "$RUN/out/ALL_DONE" ] && say "DONE: $RUN/out/orbit/orbit.mp4" || say "job ended without ALL_DONE, see $RUN/run.log"
 [ "${KEEP:-0}" = 1 ] && say "KEEP=1: instance $ID left running" || down
 trap - EXIT

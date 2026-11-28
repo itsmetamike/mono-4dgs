@@ -44,6 +44,16 @@ if [ -d "$WORK/smplx" ]; then rsync -a "$WORK/smplx" 4DAnyone/models/body_models
 log "model weights (4DAnyone, GVHMR, BiRefNet, VGG-19)"
 (cd 4DAnyone && $PY scripts/download_model.py && $PY -c "from fdanyone.download import ensure_perceptual_vgg19; print(ensure_perceptual_vgg19('models'))")
 
+if [ -n "${RIFE:-}" ]; then
+  log "RIFE 4.9 weights (RIFE=$RIFE)"
+  mkdir -p cache/rife; W=cache/rife/rife49.pth; SHA=e55fd00f3cc184e3c65961f4bb827a9da022e78eed36b055242c0ac30000d533
+  for u in https://huggingface.co/marduk191/rife/resolve/main/rife49.pth \
+           https://huggingface.co/hfmaster/models-moved/resolve/main/rife/rife49.pth; do
+    echo "$SHA  $W" | sha256sum -c --status 2>/dev/null && break; curl -sfL "$u" -o "$W" || true
+  done
+  echo "$SHA  $W" | sha256sum -c --status || { echo "rife49.pth download failed or checksum mismatch"; exit 1; }
+fi
+
 log "gsplat CUDA build (first import compiles, ~5 min)"
 export TORCH_CUDA_ARCH_LIST=$($PY -c "import torch;m,n=torch.cuda.get_device_capability();print(f'{m}.{n}')")
 $PY -c "import torch, gsplat; from gsplat.cuda._backend import _C; print('gsplat ok', gsplat.__version__, torch.cuda.get_device_name())"

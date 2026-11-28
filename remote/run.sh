@@ -6,6 +6,7 @@
 #   4. SplatKit frameset export (BiRefNet mattes, camera json)
 #   5. SplatKit per-frame trainer, "best", warm-started frame to frame (opacity x0.7 per frame, opacity/scale/shape penalties 0.005)
 #   6. orbit render, 1080x1920
+#   7. optional: RIFE=2|4 smooths the orbit (orbit/orbit_smooth.mp4, RIFE_FPS default 30); BOUNCE=1 adds the reverse for a loop
 # PILOT=1: 24 views and frames 0-10 only, to prove the box end to end before paying for the full run.
 # Every stage writes a done-marker in out_dir, so a rerun resumes where it stopped.
 set -euo pipefail
@@ -66,5 +67,21 @@ fi
 if ! stage orbit; then
   $PY "$REPO/tools/orbit360.py" "$OUT/frameset" "$OUT/seq" "$OUT/orbit" 1080 1920 > "$OUT/orbit.log" 2>&1 || { tail "$OUT/orbit.log"; exit 1; }
   mark orbit; log "orbit: $OUT/orbit/orbit.mp4"
+fi
+
+# web: the splats in the 32-byte web format (about 90 MB instead of 700 MB of .ply) plus the clips the page and README use,
+# so the pull home is small and the box can be destroyed sooner
+if ! stage web; then
+  $PY "$REPO/tools/ply2splat.py" "$OUT/seq/ply" "$OUT/web/splat" 0.02 > "$OUT/web.log" 2>&1 || { tail "$OUT/web.log"; exit 1; }
+  mkdir -p "$OUT/web/views" "$OUT/web/skeletons"
+  for k in $(seq -w 0 15); do cp "$OUT/views/videos/$k.mp4" "$OUT/web/views/" 2>/dev/null || true; done
+  for k in 00 02 04 08; do cp "$OUT/views/skeletons/$k.mp4" "$OUT/web/skeletons/" 2>/dev/null || true; done
+  mark web; log "web: $(du -sh "$OUT/web" | cut -f1)"
+fi
+if [ -n "${RIFE:-}" ] && ! stage smooth; then
+  T0=$(date +%s)
+  $PY "$REPO/tools/rife.py" "$OUT/orbit/orbit.mp4" "$OUT/orbit/orbit_smooth.mp4" --mul "$RIFE" --fps "${RIFE_FPS:-30}" \
+     --weights "$WORK/cache/rife/rife49.pth" $([ "${BOUNCE:-0}" = 1 ] && echo --bounce) > "$OUT/smooth.log" 2>&1 || { tail "$OUT/smooth.log"; exit 1; }
+  mark smooth; log "smooth: $(tail -1 "$OUT/smooth.log") in $(( ($(date +%s)-T0)/60 )) min"
 fi
 log "all done in $(( ($(date +%s)-T00)/60 )) min"; touch "$OUT/ALL_DONE"
