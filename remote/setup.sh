@@ -1,8 +1,10 @@
 #!/bin/bash
 # remote/setup.sh: one-time install on a fresh GPU box (tested target: Vast.ai, pytorch/pytorch CUDA 12.8 devel image).
 # Installs 4DAnyone (pinned) + ComfyUI-SplatKit's trainer (pinned, with the warm-start patch) into one venv and downloads
-# every public model. SMPL-X is licensed and not downloadable without an account: put the unpacked smplx/ folder at
-# $WORK/smplx before running (launch.sh copies it from your machine).
+# every public model. SMPL-X is licensed per user (free account at https://smpl-x.is.tue.mpg.de/, you accept the licence
+# there). Either launch.sh copies your smplx/ folder to $WORK/smplx, or, with SMPLX_USER/SMPLX_PASS set on your machine,
+# launch.sh leaves your login in $WORK/.smplx_cred (mode 600) and this script downloads SMPLX_NEUTRAL.npz itself, then
+# deletes the login and the zip. The model is never part of this repo.
 set -euo pipefail
 WORK=${WORK:-/workspace}; REPO=$(cd "$(dirname "$0")/.." && pwd)
 FDA_COMMIT=6dcf626            # ant-research/4DAnyone
@@ -38,6 +40,22 @@ SAM2_BUILD_CUDA=0 uv pip install -q --python $PY --no-deps "git+https://github.c
 
 log "SMPL-X"
 mkdir -p 4DAnyone/models/body_models
+if [ ! -f "$WORK/smplx/SMPLX_NEUTRAL.npz" ] && [ -f "$WORK/.smplx_cred" ]; then
+  log "SMPL-X: downloading with your account"; mkdir -p "$WORK/cache"
+  ( set +x; IFS= read -r U < "$WORK/.smplx_cred"; IFS= read -r P < <(sed -n 2p "$WORK/.smplx_cred")
+    curl -sfL --data-urlencode "username=$U" --data-urlencode "password=$P" \
+      "https://download.is.tue.mpg.de/download.php?domain=smplx&sfile=models_smplx_v1_1.zip" -o "$WORK/cache/smplx.zip" ) || true
+  rm -f "$WORK/.smplx_cred"
+  mkdir -p "$WORK/smplx"
+  python3 - "$WORK/cache/smplx.zip" "$WORK/smplx" <<'PY' || true
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+n = [x for x in z.namelist() if x.endswith("SMPLX_NEUTRAL.npz")][0]
+open(sys.argv[2] + "/SMPLX_NEUTRAL.npz", "wb").write(z.read(n))
+PY
+  rm -f "$WORK/cache/smplx.zip"
+  [ -f "$WORK/smplx/SMPLX_NEUTRAL.npz" ] || { echo "SMPL-X download failed: check SMPLX_USER/SMPLX_PASS and that you accepted the licence on smpl-x.is.tue.mpg.de"; exit 1; }
+fi
 if [ -d "$WORK/smplx" ]; then rsync -a "$WORK/smplx" 4DAnyone/models/body_models/; fi
 [ -d 4DAnyone/models/body_models/smplx ] || { echo "missing SMPL-X: copy the smplx folder to $WORK/smplx"; exit 1; }
 

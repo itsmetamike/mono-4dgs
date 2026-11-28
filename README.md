@@ -62,7 +62,12 @@ results come home and the box is destroyed. Your machine only needs bash, python
    vastai set api-key <your key>
    vastai create ssh-key "$(cat ~/.ssh/id_ed25519.pub)"     # or point VAST_SSH_KEY at another private key
    ```
-3. Get SMPL-X (licensed, free account) from https://smpl-x.is.tue.mpg.de/ and unpack the `smplx` folder.
+3. SMPL-X (the body model) is licensed to you personally, so it is never part of this repo. Register at
+   https://smpl-x.is.tue.mpg.de/ and accept the licence. Then either:
+   - download "SMPL-X v1.1 (NPZ+PKL)", unzip it and point `SMPLX_DIR` at the folder holding `SMPLX_NEUTRAL.npz`
+     (the only file used, 104 MB; the launcher uploads it to the box), or
+   - set `SMPLX_USER` and `SMPLX_PASS` to your SMPL-X login and leave `SMPLX_DIR` unset: the box downloads the file
+     itself (no upload from your machine), then deletes your login and the zip.
 4. Run a pilot (24 views, 11 frames, about an hour and well under a dollar) to prove the box, then the full clip:
    ```bash
    SMPLX_DIR=/path/to/smplx PILOT=1 vast/launch.sh my_clip.mp4 pilot 3
