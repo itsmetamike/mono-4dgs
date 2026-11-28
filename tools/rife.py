@@ -2,7 +2,7 @@
 
 Smooths a video with RIFE 4.9 (rife49.pth, arch 4.7): inserts mul-1 in-between frames for every pair, streaming two
 frames at a time so memory stays flat. --bounce appends the clip reversed (without repeating the end frames) for a
-seamless loop. Output is H.264 at --fps. Used by remote/run.sh when RIFE=2|4 is set, and locally for demo videos.
+seamless loop. Output is H.264 at --fps. Used by remote/run.sh when RIFE=2|4 is set.
 Weights: --weights, else $RIFE_WEIGHTS, else ~/.cache/rife/rife49.pth (remote/setup.sh downloads them when RIFE is set).
 """
 import argparse

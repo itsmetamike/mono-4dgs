@@ -52,38 +52,50 @@ default; `ORBIT_SH=3` brings the full colour back.
 
 ## Run it
 
-```bash
-pip install vastai && vastai set api-key <key> && vastai create ssh-key "$(cat ~/.ssh/id_ed25519.pub)"
-SMPLX_DIR=/path/to/smplx PILOT=1 vast/launch.sh my_clip.mp4 pilot 3     # 24 views, 11 frames: proves the box
-SMPLX_DIR=/path/to/smplx          vast/launch.sh my_clip.mp4 full 15    # full run, $15 budget guard
-RIFE=4 BOUNCE=1 SMPLX_DIR=/path/to/smplx vast/launch.sh my_clip.mp4 full 15   # same, plus a smoothed orbit
-```
+Everything runs on one rented Vast.ai GPU, on your own account: the launcher rents the box, every step runs there, the
+results come home and the box is destroyed. Your machine only needs bash, python3, rsync and ssh.
 
-`RIFE=2|4` is optional: after the orbit it inserts RIFE 4.9 in-between frames on the rented GPU (about a minute,
-a few cents) and writes `orbit/orbit_smooth.mp4`; `BOUNCE=1` adds the reverse pass for a seamless loop, `RIFE_FPS` sets
-the output rate (default 30).
+1. Make a Vast.ai account and add credit ([sign up](https://cloud.vast.ai/?ref_id=879419), referral link).
+2. Install the Vast CLI, add your API key (Account > API keys) and register an ssh key:
+   ```bash
+   pip install vastai
+   vastai set api-key <your key>
+   vastai create ssh-key "$(cat ~/.ssh/id_ed25519.pub)"     # or point VAST_SSH_KEY at another private key
+   ```
+3. Get SMPL-X (licensed, free account) from https://smpl-x.is.tue.mpg.de/ and unpack the `smplx` folder.
+4. Run a pilot (24 views, 11 frames, about an hour and well under a dollar) to prove the box, then the full clip:
+   ```bash
+   SMPLX_DIR=/path/to/smplx PILOT=1 vast/launch.sh my_clip.mp4 pilot 3
+   SMPLX_DIR=/path/to/smplx          vast/launch.sh my_clip.mp4 full 4
+   ```
+   The last number is your budget in dollars: the launcher destroys the box before spending passes it.
 
-Results land in `runs/<name>/out/` (orbit video, per-frame .ply splats, crop sheet, logs). SMPL-X is licensed: get it
-from https://smpl-x.is.tue.mpg.de/ and point `SMPLX_DIR` at the unpacked `smplx` folder.
+Options (environment variables, all optional):
 
-To run on any Linux box with a 24 GB+ NVIDIA GPU instead: `bash remote/setup.sh && bash remote/run.sh video.mp4 out`.
+| Variable | What it does |
+|---|---|
+| `STRICT=1` | Stop right after the crop if the clip fails the check (subject out of frame, moving camera). Costs a few cents instead of a full run. |
+| `RIFE=2` or `RIFE=4` | Smooth the orbit with RIFE 4.9 in-between frames on the box (about a minute). Writes `orbit/orbit_smooth.mp4`. |
+| `BOUNCE=1` | With RIFE: add the reverse pass for a seamless loop. `RIFE_FPS` sets the output rate (default 30). |
+| `GPUS` | Cards to rent, cheapest estimated run first. Default `RTX_4090 L40S RTX_A6000 A40 RTX_3090`. |
+| `MAX_HOURS` | Wall-time cap. Default: budget / hourly price. |
+| `KEEP=1` | Leave the box running after the job (you destroy it). |
+| `PULL_PLY=1` | Also bring home the raw per-frame .ply splats (about 700 MB). |
 
-## Finishing (runs locally, no GPU rental)
+Input: any video of one person, whole body in frame, static camera. The first 121 frames are used (about 4 s; sources
+above 30 fps are resampled to 30 first). The pipeline crops to the tightest 9:16 window that holds the subject.
 
-```bash
-# smooth demo video: RIFE 4.9 in-betweens (x4) plus a bounce loop; weights: rife49.pth (see remote/setup.sh)
-python tools/rife.py runs/full/out/orbit/orbit.mp4 demo.mp4 --mul 4 --fps 30 --bounce --weights rife49.pth
+## What comes home
 
-# web viewer: convert the per-frame splats (685 MB of .ply -> about 90 MB) and serve viewer/
-python tools/ply2splat.py runs/full/out/seq/ply viewer/splat
-cd viewer && python -m http.server 8000
-```
+`runs/<name>/out/`:
 
-## Project page
+- `orbit/orbit.mp4`: the 360 orbit while the subject moves, 1080x1920 (plus `orbit_smooth.mp4` with `RIFE`)
+- `web/`: a ready-to-serve page for this run: the live 4D viewer (source video and splat on one clock) and the five
+  steps, with this clip's own media. Serve it with any static host that supports range requests (GitHub Pages does).
+- `crop/`: the crop sheet, the clip check (`check.txt`, `check_sheet.jpg`) and the per-frame masks
+- logs for every stage and `progress.log` with timings
 
-`site/` is the project page (https://itsmetamike.github.io/mono-4dgs/): the source video and the live 4D splat on one
-clock, plus the five steps. Serve it with the splats from `tools/ply2splat.py` in `site/splat/`. `tools/make_site_media.py`
-rebuilds the step clips from a run.
+`site/` is the page template the `web` stage fills in; https://itsmetamike.github.io/mono-4dgs/ is the demo run.
 
 ## Licences
 

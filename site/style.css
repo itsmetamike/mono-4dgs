@@ -16,7 +16,8 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:2px solid var
 /* header */
 .masthead { position:sticky; top:0; z-index:5; background:#000; border-bottom:1px solid var(--line); }
 .header-inner { height:60px; display:flex; align-items:center; justify-content:space-between; gap:24px; }
-.brand { font:700 16px/1 var(--display); letter-spacing:-.01em; color:var(--accent); text-decoration:none; }
+.brand { display:block; text-decoration:none; }
+.brand img { display:block; width:150px; height:auto; }
 nav { display:flex; align-items:center; gap:22px; font-size:14px; }
 nav a { text-decoration:none; color:#cfcfcf; }
 .nav-cta { color:var(--accent) !important; background:#000; border:1.5px solid var(--accent); border-radius:7px; padding:0 12px; height:32px; display:inline-flex; align-items:center;
@@ -34,8 +35,18 @@ nav a { text-decoration:none; color:#cfcfcf; }
 .ref video { display:block; width:100%; aspect-ratio:9/16; object-fit:cover; border:1px solid var(--line); border-radius:8px; background:#0b0b0b; }
 .ref figcaption { margin-top:6px; font-size:13px; color:var(--muted); }
 .hint { position:absolute; right:16px; top:12px; margin:0; font-size:13px; color:var(--muted); z-index:2; pointer-events:none; }
-.loadgate { position:absolute; left:0; right:0; bottom:20px; display:flex; justify-content:center; z-index:3; }
-.loadgate[hidden] { display:none; }
+/* loading: a big card over the stage, never blocking the drag (only its button takes clicks) */
+.loader { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:9%; z-index:3; pointer-events:none;
+  transition:opacity .6s ease; }
+.loader.done { opacity:0; }
+.loader-card { width:min(440px,82%); padding:22px 24px 24px; border:1px solid var(--line); border-radius:10px; background:rgba(0,0,0,.82); text-align:center; }
+.loader-num { font:700 clamp(40px,5vw,64px)/1 var(--display); color:var(--accent); font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.loader-num .of { color:var(--muted); font-size:.45em; letter-spacing:0; }
+.loader-label { margin-top:10px; font:600 12px/1 var(--display); letter-spacing:.08em; text-transform:uppercase; color:var(--soft); }
+.loader-bar { margin-top:16px; height:4px; border-radius:2px; background:var(--chip); overflow:hidden; }
+.loader-bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s linear; }
+.loader-card .button { margin-top:18px; pointer-events:auto; justify-content:center; }
+.loader-card .button[hidden] { display:none; }
 .toggle,.play { white-space:nowrap; }
 
 /* shared control bar, under the stage */
@@ -153,7 +164,13 @@ footer>a:last-child { color:var(--muted); font-size:13px; text-decoration:none; 
   .ref.collapsed .ref-toggle { position:static; height:28px; padding:0 10px; border-radius:6px; border-width:1.5px; }
   .ref figcaption { display:none; }
   .hint { left:12px; right:auto; top:auto; bottom:10px; }
-  .loadgate { justify-content:flex-start; left:12px; bottom:36px; }
+  .loader { justify-content:flex-start; align-items:flex-end; padding:0 0 34px 12px; }
+  .loader-card { width:min(220px,60%); padding:12px 14px 14px; text-align:left; }
+  .loader-num { font-size:34px; }
+  .loader-label { font-size:10px; margin-top:6px; }
+  .loader-bar { margin-top:10px; }
+  .loader-card .button { margin-top:12px; height:36px; padding:0 12px; font-size:10px; }
+  .brand img { width:124px; }
   .scroll-hint { display:block; }
   .step-stage { width:100%; }
   .hero-controls { flex-direction:column; align-items:stretch; gap:6px; }

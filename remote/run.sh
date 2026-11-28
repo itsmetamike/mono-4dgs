@@ -1,12 +1,14 @@
 #!/bin/bash
 # remote/run.sh <video> [out_dir]: one video of a person -> 4D gaussian splat (one splat per frame) -> 360 orbit video.
-#   1. trim/resample to 121 frames          (4DAnyone's clip length)
-#   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer
+#   1. trim/resample to 121 frames          (4DAnyone's clip length; sources above 30 fps are resampled to 30 first)
+#   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer, then a clip check (subject out of frame, camera
+#      motion); STRICT=1 stops the run here if the clip fails, before the expensive steps
 #   3. 4DAnyone: 48 generated camera views   (16 per ring at -10, 15, 35 degrees)
 #   4. SplatKit frameset export (BiRefNet mattes, camera json)
 #   5. SplatKit per-frame trainer, "best", warm-started frame to frame (opacity x0.7 per frame, opacity/scale/shape penalties 0.005)
 #   6. orbit render, 1080x1920
 #   7. optional: RIFE=2|4 smooths the orbit (orbit/orbit_smooth.mp4, RIFE_FPS default 30); BOUNCE=1 adds the reverse for a loop
+#   8. web: a ready-to-serve page for this run in out/web (splats for the live viewer + the step clips)
 # PILOT=1: 24 views and frames 0-10 only, to prove the box end to end before paying for the full run.
 # Every stage writes a done-marker in out_dir, so a rerun resumes where it stopped.
 set -euo pipefail
@@ -26,7 +28,9 @@ T00=$(date +%s); log "start $VID -> $OUT (views $((VPL*3)), frames $FRAMES, $(nv
 if ! stage clip; then
   D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$VID")
   N=$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$VID")
-  if [ "$N" -ge 121 ]; then VF="select=lt(n\,121),setpts=N/30/TB"; else VF="fps=121/$D,setpts=N/30/TB"; fi
+  R=$(ffprobe -v error -select_streams v -show_entries stream=r_frame_rate -of csv=p=0 "$VID" | python3 -c "import sys;a,b=sys.stdin.read().split(chr(47));print(float(a)/float(b))")
+  PRE=""; if python3 -c "import sys;sys.exit(0 if $R > 30.5 else 1)"; then PRE="fps=30,"; N=$(python3 -c "print(int($D*30))"); fi
+  if [ "$N" -ge 121 ]; then VF="${PRE}select=lt(n\,121),setpts=N/30/TB"; else VF="${PRE}fps=121/$D,setpts=N/30/TB"; fi
   ffmpeg -v error -y -i "$VID" -vf "$VF,scale=-2:1920" -r 30 -frames:v 121 -an -c:v libx264 -crf 12 -pix_fmt yuv420p "$OUT/clip_121.mp4"
   mark clip; log "clip: 121 frames"
 fi
@@ -35,6 +39,12 @@ if ! stage crop; then
   $PY "$REPO/tools/sam_crop.py" "$OUT/clip_121.mp4" "$OUT/crop" > "$OUT/crop.log" 2>&1 || { tail "$OUT/crop.log"; exit 1; }
   ffmpeg -v error -y -i "$OUT/clip_121.mp4" -vf "crop=$(cat "$OUT/crop/crop.txt")" -c:v libx264 -crf 12 -pix_fmt yuv420p "$OUT/input_121.mp4"
   mark crop; log "crop $(cat "$OUT/crop/crop.txt")"
+fi
+
+if ! stage check; then
+  $PY "$REPO/tools/clip_check.py" "$OUT/clip_121.mp4" "$OUT/crop" $([ "${STRICT:-0}" = 1 ] && echo --strict) > "$OUT/check.log" 2>&1 \
+    || { log "check: $(tail -1 "$OUT/crop/check.txt") (STRICT=1, stopping)"; exit 3; }
+  mark check; log "check: $(tail -1 "$OUT/crop/check.txt")"
 fi
 
 if ! stage views; then
@@ -83,5 +93,10 @@ if [ -n "${RIFE:-}" ] && ! stage smooth; then
   $PY "$REPO/tools/rife.py" "$OUT/orbit/orbit.mp4" "$OUT/orbit/orbit_smooth.mp4" --mul "$RIFE" --fps "${RIFE_FPS:-30}" \
      --weights "$WORK/cache/rife/rife49.pth" $([ "${BOUNCE:-0}" = 1 ] && echo --bounce) > "$OUT/smooth.log" 2>&1 || { tail "$OUT/smooth.log"; exit 1; }
   mark smooth; log "smooth: $(tail -1 "$OUT/smooth.log") in $(( ($(date +%s)-T0)/60 )) min"
+fi
+if ! stage web; then
+  T0=$(date +%s)
+  $PY "$REPO/tools/make_site_media.py" "$OUT" "$OUT/web" > "$OUT/web.log" 2>&1 || { tail "$OUT/web.log"; exit 1; }
+  mark web; log "web: $(du -sh "$OUT/web" | cut -f1) page in $(( ($(date +%s)-T0)/60 )) min"
 fi
 log "all done in $(( ($(date +%s)-T00)/60 )) min"; touch "$OUT/ALL_DONE"

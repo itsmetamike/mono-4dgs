@@ -97,13 +97,15 @@ async function load(i) {
   frames[i] = m; loaded++;
   $("loaded").style.width = `${(loaded / N) * 100}%`;
   $("status").textContent = loaded < N ? `loading ${loaded} / ${N}` : "all 121 frames";
+  $("ld-n").textContent = loaded; $("ld-bar").style.width = `${(loaded / N) * 100}%`;
+  if (loaded === N) { $("ld-label").textContent = "All frames loaded"; setTimeout(() => $("loader").classList.add("done"), 900); }
 }
 async function loadRest() {
-  $("loadgate").hidden = true;
+  $("loadfull").hidden = true; $("ld-label").textContent = "Frames loaded";
   for (let i = 1; i < N; i += 4) await Promise.all([0, 1, 2, 3].filter(k => i + k < N).map(k => load(i + k)));
 }
 await load(0); show(0);
-if (coarse && small) { $("loadgate").hidden = false; $("loadfull").onclick = loadRest; $("status").textContent = "frame 0 only"; }
+if (coarse && small) { $("loadfull").hidden = false; $("loadfull").onclick = loadRest; $("status").textContent = "frame 0 only"; $("ld-label").textContent = "Frame 0 ready · drag it"; }
 else loadRest();
 
 // the clock: the source video. requestVideoFrameCallback gives the exact frame on screen.
@@ -141,7 +143,10 @@ renderer.setAnimationLoop(now => {
 });
 
 // ---------------------------------------------------------------- how it works
-const COUNTS = [63683,42619,30698,26850,25500,24596,24597,24197,24399,23520,23756,23732,23567,23492,23401,23324,23431,23494,23235,23878,23835,23845,23696,23687,23554,23761,23000,22043,23521,23128,23358,23456,23631,23095,21863,22763,23309,23591,24058,23528,23548,23164,23797,22079,22924,22129,22899,23098,23029,22994,22794,22879,22847,23021,23270,23039,23571,23279,23078,23124,22995,22946,23264,23301,22882,22531,22591,22588,22890,22665,23106,23369,23322,23065,23323,23359,23404,23447,23667,24211,24395,24659,23850,22132,23715,21994,23220,23145,23266,23024,23252,23528,22477,21687,22792,23329,23261,22004,23471,23415,23715,23309,22955,23441,23538,23484,23553,23948,23860,23820,23669,23469,23878,23286,23323,23216,23166,23250,23396,23487,23522];
+// gaussians per frame for the step 4 graph: counts.json from the run (tools/make_site_media.py), else the demo run's numbers
+let COUNTS = [63683,42619,30698,26850,25500,24596,24597,24197,24399,23520,23756,23732,23567,23492,23401,23324,23431,23494,23235,23878,23835,23845,23696,23687,23554,23761,23000,22043,23521,23128,23358,23456,23631,23095,21863,22763,23309,23591,24058,23528,23548,23164,23797,22079,22924,22129,22899,23098,23029,22994,22794,22879,22847,23021,23270,23039,23571,23279,23078,23124,22995,22946,23264,23301,22882,22531,22591,22588,22890,22665,23106,23369,23322,23065,23323,23359,23404,23447,23667,24211,24395,24659,23850,22132,23715,21994,23220,23145,23266,23024,23252,23528,22477,21687,22792,23329,23261,22004,23471,23415,23715,23309,22955,23441,23538,23484,23553,23948,23860,23820,23669,23469,23878,23286,23323,23216,23166,23250,23396,23487,23522];
+try { const r = await fetch("counts.json"); if (r.ok) { const c = await r.json(); if (Array.isArray(c) && c.length) COUNTS = c; } } catch {}
+const LAST = COUNTS.length - 1, YMAX = Math.ceil(Math.max(...COUNTS) * 1.1 / 10000) * 10000;
 const vid = (src, cls) => `<figure class="frame ${cls}"><video src="media/${src}" muted playsinline loop autoplay preload="metadata"></video></figure>`;
 const STEPS = [
   { title: "Find the subject", cls: "", html: vid("step1_src.mp4", "portrait") + vid("step1_mask.mp4", "portrait"),
@@ -151,19 +156,19 @@ const STEPS = [
   { title: "Fit the body", cls: "", html: `<div class="wide-wrap"><div class="wide-scroll">${vid("step3_body.mp4", "")}</div><p class="scroll-hint">Swipe for side &amp; back →</p></div>`,
     text: "A body fit (<b>GVHMR + SMPL-X</b>) gives one skeleton, seen here from the front, 45°, the side and the back. The trainer uses it to carry the splat from frame to frame." },
   { title: "A splat for every frame", cls: "", html: vid("step4_dots.mp4", "portrait") +
-      `<div class="graphbox"><div class="readout" id="readout">63,683</div><div class="readout-sub" id="readout-sub">GAUSSIANS · FRAME 000 / 120</div><svg class="graph" id="graph" viewBox="0 0 600 300" role="img" aria-label="Gaussians per frame"></svg></div>`,
-    text: "<b>ComfyUI-SplatKit</b> trains one splat per frame. Frame 0 trains from scratch for 30,000 steps; every frame after starts from the last and trains for 2,000. Stale splats fade out every frame, so the count holds near 23,000. Each dot is one gaussian." },
+      `<div class="graphbox"><div class="readout" id="readout">63,683</div><div class="readout-sub" id="readout-sub">GAUSSIANS · FRAME 000</div><svg class="graph" id="graph" viewBox="0 0 600 300" role="img" aria-label="Gaussians per frame"></svg></div>`,
+    text: "<b>ComfyUI-SplatKit</b> trains one splat per frame. Frame 0 trains from scratch for 30,000 steps; every frame after starts from the last and trains for 2,000. Stale splats fade out every frame, so the count holds flat across the clip. Each dot is one gaussian." },
   { title: "Walk all the way round", cls: "single", html: vid("step5_orbit.mp4", "portrait"),
     text: "The finished orbit render, 1080×1920, with in-between frames from <b>RIFE</b>. Or drag it yourself, <a class=\"inline\" href=\"#top\">up top ↑</a>" },
 ];
 const stageEl = $("step-stage");
 let graphRaf = 0;
 function drawGraph(svg, upto) {
-  const X = i => 48 + (i / 120) * 540, Y = v => 270 - (v / 70000) * 250;
+  const X = i => 48 + (i / LAST) * 540, Y = v => 270 - (v / YMAX) * 250;
   const pts = n => COUNTS.slice(0, n + 1).map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-  const ticks = [0, 25000, 50000].map(v => `<line x1="48" x2="588" y1="${Y(v)}" y2="${Y(v)}" stroke="#1f1f1f"/><text x="40" y="${Y(v) + 4}" text-anchor="end">${v ? v / 1000 + "k" : 0}</text>`).join("");
-  const xt = [0, 30, 60, 90, 120].map(i => `<text x="${X(i)}" y="292" text-anchor="middle">${i}</text>`).join("");
-  svg.innerHTML = `${ticks}${xt}<polyline points="${pts(120)}" fill="none" stroke="#333" stroke-width="2"/>
+  const ticks = [0, Math.round(YMAX / 2), YMAX].map(v => `<line x1="48" x2="588" y1="${Y(v)}" y2="${Y(v)}" stroke="#1f1f1f"/><text x="40" y="${Y(v) + 4}" text-anchor="end">${v ? Math.round(v / 1000) + "k" : 0}</text>`).join("");
+  const xt = [0, 0.25, 0.5, 0.75, 1].map(q => Math.round(q * LAST)).map(i => `<text x="${X(i)}" y="292" text-anchor="middle">${i}</text>`).join("");
+  svg.innerHTML = `${ticks}${xt}<polyline points="${pts(LAST)}" fill="none" stroke="#333" stroke-width="2"/>
     <polyline points="${pts(upto)}" fill="none" stroke="#C8FF00" stroke-width="3" stroke-linejoin="round"/>
     <circle cx="${X(upto)}" cy="${Y(COUNTS[upto])}" r="6" fill="#C8FF00"/>`;
 }
@@ -184,10 +189,10 @@ function selectStep(k) {
   if (k === 3) {
     const v = vids[0], svg = $("graph");
     const loop = () => {
-      const f = Math.min(120, Math.floor(v.currentTime * FPS));
+      const f = Math.min(LAST, Math.floor(v.currentTime * FPS));
       drawGraph(svg, f);
       $("readout").textContent = COUNTS[f].toLocaleString("en-US");
-      $("readout-sub").textContent = `GAUSSIANS · FRAME ${String(f).padStart(3, "0")} / 120`;
+      $("readout-sub").textContent = `GAUSSIANS · FRAME ${String(f).padStart(3, "0")} / ${LAST}`;
       graphRaf = requestAnimationFrame(loop);
     };
     loop();

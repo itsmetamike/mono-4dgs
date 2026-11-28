@@ -6,7 +6,7 @@
 <title>mono-4dgs | One video in. A 4D splat out.</title>
 <meta name="description" content="Turn one video of a person into a 4D gaussian splat: a splat for every frame, orbit it while it plays. Runs end to end on one rented GPU.">
 <link rel="icon" href="media/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=4">
 <script type="importmap">{"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
 "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/",
@@ -16,7 +16,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead">
   <div class="wrap header-inner">
-    <a class="brand" href="#top" aria-label="mono-4dgs, back to top">mono-4dgs</a>
+    <a class="brand" href="#top" aria-label="mono-4dgs, back to top"><img src="media/brand/mono4dgs_wordmark.svg" alt="mono-4dgs" width="1592" height="172"></a>
     <nav aria-label="Sections">
       <a href="#workflow">How it works</a>
       <a href="#gpu">One GPU</a>
@@ -37,8 +37,13 @@
       <figcaption>Source video</figcaption>
     </figure>
     <p class="hint" id="hint">drag to orbit · scroll to zoom</p>
-    <div class="loadgate" id="loadgate" hidden>
-      <button class="button" id="loadfull" type="button">Load the full 4D clip (90 MB)</button>
+    <div class="loader" id="loader" aria-live="polite">
+      <div class="loader-card">
+        <div class="loader-num"><span id="ld-n">0</span><span class="of"> / 121</span></div>
+        <div class="loader-label" id="ld-label">Frames loaded</div>
+        <div class="loader-bar"><i id="ld-bar"></i></div>
+        <button class="button" id="loadfull" type="button" hidden>Load the full 4D clip (90 MB)</button>
+      </div>
     </div>
   </div>
   <div class="hero-controls" role="group" aria-label="Playback">
@@ -139,7 +144,7 @@
     <li>Prove the box with a short pilot: <code>PILOT=1 vast/launch.sh my_clip.mp4 pilot 3</code></li>
     <li>Run the full clip with a budget cap: <code>vast/launch.sh my_clip.mp4 full 15</code></li>
   </ol>
-  <p class="fine">Results land in <code>runs/&lt;name&gt;/out/</code>. Any Linux box with a 24 GB NVIDIA GPU works too: <code>bash remote/setup.sh &amp;&amp; bash remote/run.sh video.mp4 out</code></p>
+  <p class="fine">Results land in <code>runs/&lt;name&gt;/out/</code>.</p>
   <div class="links"><a href="https://github.com/itsmetamike/mono-4dgs#readme">Full README →</a><a href="https://github.com/itsmetamike/mono-4dgs/tree/main/tools">Tools →</a></div>
 </section>
 
@@ -161,6 +166,6 @@
   <a class="maker" href="https://github.com/itsmetamike"><img src="media/brand/brutus_labs.svg" alt="Brutus Labs" width="68" height="56"><span>by itsmetamike</span></a>
   <a href="#top">Back to top ↑</a>
 </footer>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
