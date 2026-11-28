@@ -1,12 +1,14 @@
-"""make_site_media.py <out_dir> <web_dir>
+"""make_site_media.py <out_dir> <web_dir> [run_id]
 
-Builds a ready-to-serve copy of the project page for one run, on the GPU box (remote/run.sh, stage "web"):
-  web_dir/            index.html, style.css, app.js and media/brand from site/
-  web_dir/splat/      per-frame .splat files + meta.json (tools/ply2splat.py)
-  web_dir/media/      ref.mp4 (the training crop, frame-locked to the splat), step1_src/step1_mask (SAM), step2_views
+Builds a ready-to-serve copy of the project page for one run, on the GPU box (remote/run.sh, stage "web"). The layout is
+the same as the project page's gallery, so a run's runs/<id>/ folder can be dropped into it next to the others:
+  web_dir/                  index.html, style.css, app.js, media/brand from site/, runs.json (this run's facts)
+  web_dir/runs/<id>/splat/  per-frame .splat files + meta.json (tools/ply2splat.py)
+  web_dir/runs/<id>/media/  ref.mp4 (the training crop, frame-locked to the splat), step1_src/step1_mask (SAM), step2_views
                       (one camera ring), step3_body (skeleton over four views), step4_dots (every gaussian as a dot),
                       step5_orbit (the smoothed orbit if RIFE ran, else the plain one)
-  web_dir/counts.json gaussians per frame from the training log, for the step 4 graph
+  web_dir/runs/<id>/counts.json  gaussians per frame from the training log, for the step 4 graph
+run.json facts (GPU, minutes) come from this box; vast/launch.sh adds the cost after the run.
 Serve web_dir with any static server that supports HTTP range requests (GitHub Pages does).
 """
 import json
@@ -20,8 +22,10 @@ import cv2
 import numpy as np
 
 OUT, WEB = Path(sys.argv[1]), Path(sys.argv[2])
+RID = sys.argv[3] if len(sys.argv) > 3 else "run"
 TOOLS = Path(__file__).resolve().parent; SITE = TOOLS.parent / "site"
-MEDIA = WEB / "media"; MEDIA.mkdir(parents=True, exist_ok=True)
+RUNDIR = WEB / "runs" / RID
+MEDIA = RUNDIR / "media"; MEDIA.mkdir(parents=True, exist_ok=True)
 PY = sys.executable
 
 
@@ -56,12 +60,19 @@ def write(name, fs):
 # page shell
 for f in ("index.html", "style.css", "app.js"):
     shutil.copy(SITE / f, WEB / f)
-shutil.copytree(SITE / "media" / "brand", MEDIA / "brand", dirs_exist_ok=True)
+shutil.copytree(SITE / "media" / "brand", WEB / "media" / "brand", dirs_exist_ok=True)
 
 # splats + counts
-subprocess.run([PY, str(TOOLS / "ply2splat.py"), str(OUT / "seq" / "ply"), str(WEB / "splat")], check=True)
+subprocess.run([PY, str(TOOLS / "ply2splat.py"), str(OUT / "seq" / "ply"), str(RUNDIR / "splat")], check=True)
 counts = [int(m.group(1)) for m in re.finditer(r"^\s*frame\s+\d+\s.*?gaussians\s+(\d+)", (OUT / "train.log").read_text(), re.M)]
-json.dump(counts, open(WEB / "counts.json", "w"))
+json.dump(counts, open(RUNDIR / "counts.json", "w"))
+log = (OUT / "progress.log").read_text().splitlines()
+gpu = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip().split("\n")[0]
+gpu = gpu.replace("NVIDIA ", "").replace("GeForce ", "")
+mb = round(sum(f.stat().st_size for f in (RUNDIR / "splat").glob("*.splat")) / 1e6)
+facts = {"id": RID, "label": RID.capitalize(), "gpu": gpu, "frames": len(counts), "mb": mb, "cost": "", "time": "",
+         "clip": "", "clip_url": ""}
+json.dump({"runs": [facts]}, open(WEB / "runs.json", "w"), indent=1)
 
 # hero reference: the training crop, short GOP so scrubbing lands on exact frames
 enc(OUT / "input_121.mp4", "ref.mp4", "scale=540:960", crf=22, gop=4)

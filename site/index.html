@@ -29,17 +29,18 @@
 
 <main id="main">
 <section class="hero" id="top" aria-label="mono-4dgs live 4D viewer">
+  <div class="run-chips" id="runs" role="group" aria-label="Choose a clip" hidden></div>
   <div class="hero-frame" id="stage">
     <canvas id="splat" aria-label="4D splat viewer: drag to orbit"></canvas>
     <figure class="ref" id="ref-box">
       <button class="ref-toggle" id="ref-toggle" type="button" aria-label="Hide source video" aria-expanded="true">×</button>
-      <video id="ref" src="media/ref.mp4" muted playsinline loop preload="auto" aria-label="Source video, frame-locked to the splat"></video>
+      <video id="ref" muted playsinline loop preload="auto" aria-label="Source video, frame-locked to the splat"></video>
       <figcaption>Source video</figcaption>
     </figure>
     <p class="hint" id="hint">drag to orbit · scroll to zoom</p>
     <div class="loader" id="loader" aria-live="polite">
       <div class="loader-card">
-        <div class="loader-num"><span id="ld-n">0</span><span class="of"> / 121</span></div>
+        <div class="loader-num"><span id="ld-n">0</span><span class="of" id="ld-of"> / 121</span></div>
         <div class="loader-label" id="ld-label">Frames loaded</div>
         <div class="loader-bar"><i id="ld-bar"></i></div>
         <button class="button" id="loadfull" type="button" hidden>Load the full 4D clip (90 MB)</button>
@@ -68,7 +69,8 @@
         <li>121 frames</li>
         <li>48 camera views</li>
         <li>A splat per frame</li>
-        <li class="feat">$1.78 on one RTX 4090</li>
+        <li id="fact-time">2 h 28 min</li>
+        <li class="feat" id="fact-cost">$1.78 on one RTX 4090</li>
       </ul>
     </div>
     <div class="actions">
@@ -158,7 +160,7 @@
     <li><b>RIFE</b>The smooth in-betweens in the orbit render.</li>
     <li><b>Spark + three.js</b>The web viewer.</li>
   </ul>
-  <p class="fine">Footage: <a href="https://www.pexels.com/video/a-woman-stretching-5510095/">Pexels 5510095</a>. This repo: MIT. Every model keeps its own licence; check them before commercial use.</p>
+  <p class="fine"><span id="footage">Footage: <a href="https://www.pexels.com/video/a-woman-stretching-5510095/">Pexels 5510095</a>.</span> This repo: MIT. Every model keeps its own licence; check them before commercial use.</p>
 </section>
 </main>
 
@@ -166,6 +168,6 @@
   <a class="maker" href="https://github.com/itsmetamike"><img src="media/brand/brutus_labs.svg" alt="Brutus Labs" width="68" height="56"><span>by itsmetamike</span></a>
   <a href="#top">Back to top ↑</a>
 </footer>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

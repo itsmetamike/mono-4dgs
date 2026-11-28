@@ -187,3 +187,11 @@ footer>a:last-child { color:var(--muted); font-size:13px; text-decoration:none; 
   .prose p { font-size:16px; }
 }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+
+/* clip switcher over the hero: carved lime when selected */
+.run-chips { width:min(1600px,calc(100% - 32px)); margin:0 auto 10px; display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+.run-chips[hidden] { display:none; }
+.run-chip { flex:none; height:36px; padding:0 14px; border-radius:7px; border:1.5px solid var(--chip); background:var(--panel); color:#bdbdbd;
+  font:700 12px/1 var(--display); letter-spacing:.02em; cursor:pointer; }
+.run-chip:hover { border-color:var(--accent); }
+.run-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#000; }

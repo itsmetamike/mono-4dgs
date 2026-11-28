@@ -87,7 +87,7 @@ if [ -n "${RIFE:-}" ] && ! stage smooth; then
 fi
 if ! stage web; then
   T0=$(date +%s)
-  $PY "$REPO/tools/make_site_media.py" "$OUT" "$OUT/web" > "$OUT/web.log" 2>&1 || { tail "$OUT/web.log"; exit 1; }
+  $PY "$REPO/tools/make_site_media.py" "$OUT" "$OUT/web" "${RUN_ID:-run}" > "$OUT/web.log" 2>&1 || { tail "$OUT/web.log"; exit 1; }
   mark web; log "web: $(du -sh "$OUT/web" | cut -f1) page in $(( ($(date +%s)-T0)/60 )) min"
 fi
 log "all done in $(( ($(date +%s)-T00)/60 )) min"; touch "$OUT/ALL_DONE"

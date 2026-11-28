@@ -1,4 +1,4 @@
-runs/
+/runs/
 __pycache__/
 # SMPL-X is licensed per user: never commit it
 smplx/
