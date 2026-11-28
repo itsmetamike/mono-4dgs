@@ -87,5 +87,5 @@ rebuilds the step clips from a run.
 
 ## Licences
 
-This repo: MIT. 4DAnyone, SplatKit (MIT), SAM 2.1 (Apache 2.0), GVHMR and SMPL-X keep their own licences; check them
+This repo: MIT. `tools/rife_arch.py` is RIFE (Practical-RIFE, hzwer, MIT) as packaged in ComfyUI-Frame-Interpolation (Fannovel16, MIT). 4DAnyone, SplatKit (MIT), SAM 2.1 (Apache 2.0), GVHMR and SMPL-X keep their own licences; check them
 before commercial use.
