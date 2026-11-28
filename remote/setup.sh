@@ -55,6 +55,20 @@ if [ -n "${RIFE:-}" ]; then
 fi
 
 log "gsplat CUDA build (first import compiles, ~5 min)"
+# parallel nvcc jobs need ~3 GB each: cap them to the container's memory limit or small hosts OOM-kill the build
+export MAX_JOBS=${MAX_JOBS:-$(python3 - <<'PY'
+import os
+lim = None
+for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+    try:
+        v = open(f).read().strip()
+        if v.isdigit() and int(v) < 1 << 50: lim = int(v)
+    except OSError: pass
+mem = lim or os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+print(max(1, min(os.cpu_count() or 1, int(mem / 2**30 // 3))))
+PY
+)}
+log "gsplat build jobs: $MAX_JOBS"
 export TORCH_CUDA_ARCH_LIST=$($PY -c "import torch;m,n=torch.cuda.get_device_capability();print(f'{m}.{n}')")
 $PY -c "import torch, gsplat; from gsplat.cuda._backend import _C; print('gsplat ok', gsplat.__version__, torch.cuda.get_device_name())"
 touch "$WORK/SETUP_DONE"; log "done"
