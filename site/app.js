@@ -8,7 +8,20 @@ const $ = id => document.getElementById(id);
 const coarse = matchMedia("(pointer: coarse)").matches;
 const small = matchMedia("(max-width: 820px)").matches;
 if (coarse) $("hint").textContent = "drag to orbit · pinch to zoom";
-if (small) { $("match").textContent = "Match source"; $("loadfull").textContent = "Load full 4D (90 MB)"; }
+const smallMq = matchMedia("(max-width: 820px)");
+function syncLabels() {
+  $("match").textContent = smallMq.matches ? "Match source" : "Match source camera";
+  $("loadfull").textContent = smallMq.matches ? "Load full 4D (90 MB)" : "Load the full 4D clip (90 MB)";
+}
+syncLabels();
+smallMq.addEventListener("change", syncLabels);
+const refBox = $("ref-box"), refToggle = $("ref-toggle");
+refToggle.onclick = () => {
+  const closed = refBox.classList.toggle("collapsed");
+  refToggle.textContent = closed ? "Source" : "×";
+  refToggle.setAttribute("aria-label", closed ? "Show source video" : "Hide source video");
+  refToggle.setAttribute("aria-expanded", String(!closed));
+};
 
 // ---------------------------------------------------------------- viewer
 const meta = await (await fetch("splat/meta.json")).json();
@@ -27,21 +40,26 @@ root.rotation.x = Math.PI;                                   // the plys are y-d
 root.position.set(-meta.center[0], 0, meta.center[2]);       // performer on the up axis, feet near y = 0
 scene.add(root);
 
-// framing: fit the subject (about 1.75 m tall, 1.2 m wide with arms out) to the canvas, opening 40 degrees off the source view
-const TARGET = new THREE.Vector3(0, 0.98, 0);
+// framing: fit the subject (y in [0, 2.11] with arms overhead, ~1.4 m wide) to the canvas, opening 40 degrees off the source view
+const TARGET = new THREE.Vector3(0, 1.08, 0);
 let touched = false;
 function fitDistance() {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  return Math.max(2.5 / 2 / t, 0.8 / (t * camera.aspect));   // 2.5 m of height (raised hand plus margin), 1.6 m of width
+  return Math.max(2.75 / 2 / t, 0.92 / (t * camera.aspect));   // 2.75 m height (overhead reach + headroom), 1.84 m width
 }
 function openView() {
   const d = fitDistance(), a = THREE.MathUtils.degToRad(40);
   controls.target.copy(TARGET);
-  camera.position.set(TARGET.x + d * Math.sin(a), TARGET.y + d * 0.12, TARGET.z + d * Math.cos(a));
+  camera.position.set(TARGET.x + d * Math.sin(a), TARGET.y + d * 0.10, TARGET.z + d * Math.cos(a));
   controls.update();
 }
 // the source camera: measured from the masks (feet at 88 %, head at 25 % of the crop height), horizontal, straight on
 const SOURCE = { pos: new THREE.Vector3(0, 1.056, 3.65), target: new THREE.Vector3(0, 1.056, 0), fov: 40 };
+function sourcePos() {
+  const t = Math.tan(THREE.MathUtils.degToRad(SOURCE.fov / 2));
+  const z = Math.max(SOURCE.pos.z, 0.92 / (t * camera.aspect));
+  return new THREE.Vector3(0, SOURCE.pos.y, z);
+}
 function resize() {
   const r = stage.getBoundingClientRect();
   renderer.setSize(r.width, r.height, false);
@@ -114,7 +132,7 @@ renderer.setAnimationLoop(now => {
   if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype) && !ref.paused) setFrame(Math.floor(ref.currentTime * FPS));
   if (fly) {
     const u = Math.min(1, (now - fly.t0) / 900), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-    camera.position.lerpVectors(fly.p0, SOURCE.pos, e);
+    camera.position.lerpVectors(fly.p0, sourcePos(), e);
     controls.target.lerpVectors(fly.q0, SOURCE.target, e);
     if (u >= 1) fly = null;
   }
@@ -128,9 +146,9 @@ const vid = (src, cls) => `<figure class="frame ${cls}"><video src="media/${src}
 const STEPS = [
   { title: "Find the subject", cls: "", html: vid("step1_src.mp4", "portrait") + vid("step1_mask.mp4", "portrait"),
     text: "<b>SAM 2.1</b> masks the subject in all 121 frames, prompted by a person box from Faster R-CNN. The white box is the training crop: the tightest 9:16 window that holds the subject in every frame." },
-  { title: "48 synced views", cls: "", html: `<div class="wide-scroll">${vid("step2_views.mp4", "")}</div>`,
+  { title: "48 synced views", cls: "", html: `<div class="wide-wrap"><div class="wide-scroll">${vid("step2_views.mp4", "")}</div><p class="scroll-hint">Swipe for all 16 views →</p></div>`,
     text: "<b>4DAnyone</b> generates 16 angles × 3 heights = 48 camera views from the one video, all in sync, frame for frame. One ring of 16 is shown." },
-  { title: "Fit the body", cls: "", html: `<div class="wide-scroll">${vid("step3_body.mp4", "")}</div>`,
+  { title: "Fit the body", cls: "", html: `<div class="wide-wrap"><div class="wide-scroll">${vid("step3_body.mp4", "")}</div><p class="scroll-hint">Swipe for side &amp; back →</p></div>`,
     text: "A body fit (<b>GVHMR + SMPL-X</b>) gives one skeleton, seen here from the front, 45°, the side and the back. The trainer uses it to carry the splat from frame to frame." },
   { title: "A splat for every frame", cls: "", html: vid("step4_dots.mp4", "portrait") +
       `<div class="graphbox"><div class="readout" id="readout">63,683</div><div class="readout-sub" id="readout-sub">GAUSSIANS · FRAME 000 / 120</div><svg class="graph" id="graph" viewBox="0 0 600 300" role="img" aria-label="Gaussians per frame"></svg></div>`,

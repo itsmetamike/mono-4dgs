@@ -6,7 +6,7 @@
 <title>mono-4dgs | One video in. A 4D splat out.</title>
 <meta name="description" content="Turn one video of a person into a 4D gaussian splat: a splat for every frame, orbit it while it plays. Runs end to end on one rented GPU.">
 <link rel="icon" href="media/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 <script type="importmap">{"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
 "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/",
@@ -32,6 +32,7 @@
   <div class="hero-frame" id="stage">
     <canvas id="splat" aria-label="4D splat viewer: drag to orbit"></canvas>
     <figure class="ref" id="ref-box">
+      <button class="ref-toggle" id="ref-toggle" type="button" aria-label="Hide source video" aria-expanded="true">×</button>
       <video id="ref" src="media/ref.mp4" muted playsinline loop preload="auto" aria-label="Source video, frame-locked to the splat"></video>
       <figcaption>Source video</figcaption>
     </figure>
@@ -160,6 +161,6 @@
   <a class="maker" href="https://github.com/itsmetamike"><img src="media/brand/brutus_labs.svg" alt="Brutus Labs" width="68" height="56"><span>by itsmetamike</span></a>
   <a href="#top">Back to top ↑</a>
 </footer>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
