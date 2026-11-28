@@ -2,8 +2,9 @@
 
 Is this clip safe for the pipeline? Uses the per-frame SAM masks that tools/sam_crop.py wrote to crop_dir/sam_masks.
 - edge: in how many frames the subject touches each side of the frame (body parts out of shot)
-- camera: background motion against frame 0 (ORB features outside the subject, similarity fit); the pipeline assumes a
-  static camera, so a moving one reads as the subject drifting
+- camera: background motion against frame 0 (ORB features outside the subject, similarity fit). Reported as a warning
+  only: the pipeline crops to the subject and generates its own cameras, and a panning, slightly zooming source (Pexels
+  7045243) still trained cleanly. Body parts leaving the frame are what break a run, so only that fails the check.
 Writes crop_dir/check.txt and crop_dir/check_sheet.jpg. With --strict it exits 3 when the clip fails, so remote/run.sh
 stops before the expensive steps.
 """
@@ -51,8 +52,9 @@ for i in range(10, N, 10):
     worst_shift = max(worst_shift, float(np.hypot(A[0, 2], A[1, 2])) / W)
     worst_scale = max(worst_scale, abs(float(np.hypot(A[0, 0], A[1, 0])) - 1))
 lines.append(f"camera: background moves up to {100 * worst_shift:.1f} % of the frame width, zoom up to {100 * worst_scale:.1f} %")
-if worst_shift > SHIFT_MAX: fail.append(f"camera moves ({100 * worst_shift:.1f} % of the width)")
-if worst_scale > SCALE_MAX: fail.append(f"camera zooms ({100 * worst_scale:.1f} %)")
+warn = []
+if worst_shift > SHIFT_MAX: warn.append(f"camera moves ({100 * worst_shift:.1f} % of the width)")
+if worst_scale > SCALE_MAX: warn.append(f"camera zooms ({100 * worst_scale:.1f} %)")
 
 # sheet: 5 frames, subject tinted lime, edge contact red, the 9:16 training crop in white
 cw, ch, cx, cy = [int(v) for v in open(crop / "crop.txt").read().split(":")]
@@ -66,7 +68,7 @@ for i in (0, N // 4, N // 2, 3 * N // 4, N - 1):
     tiles.append(cv2.resize(f, (270, int(270 * H / W))))
 cv2.imwrite(str(crop / "check_sheet.jpg"), np.hstack(tiles))
 
-verdict = "FAIL: " + "; ".join(fail) if fail else "OK"
+verdict = ("FAIL: " + "; ".join(fail) if fail else "OK") + (" (warning: " + "; ".join(warn) + ")" if warn else "")
 lines.append(verdict)
 open(crop / "check.txt", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))

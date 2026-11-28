@@ -1,8 +1,8 @@
 #!/bin/bash
 # remote/run.sh <video> [out_dir]: one video of a person -> 4D gaussian splat (one splat per frame) -> 360 orbit video.
 #   1. trim/resample to 121 frames          (4DAnyone's clip length; sources above 30 fps are resampled to 30 first)
-#   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer, then a clip check (subject out of frame, camera
-#      motion); STRICT=1 stops the run here if the clip fails, before the expensive steps
+#   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer, then a clip check (subject out of frame fails it;
+#      camera motion is only a warning); STRICT=1 stops the run here if the clip fails, before the expensive steps
 #   3. 4DAnyone: 48 generated camera views   (16 per ring at -10, 15, 35 degrees)
 #   4. SplatKit frameset export (BiRefNet mattes, camera json)
 #   5. SplatKit per-frame trainer, "best", warm-started frame to frame (opacity x0.7 per frame, opacity/scale/shape penalties 0.005)

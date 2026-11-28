@@ -79,7 +79,7 @@ Options (environment variables, all optional):
 
 | Variable | What it does |
 |---|---|
-| `STRICT=1` | Stop right after the crop if the clip fails the check (subject out of frame, moving camera). Costs a few cents instead of a full run. |
+| `STRICT=1` | Stop right after the crop if the clip fails the check (subject out of frame). Costs a few cents instead of a full run. Camera motion is reported as a warning only. |
 | `RIFE=2` or `RIFE=4` | Smooth the orbit with RIFE 4.9 in-between frames on the box (about a minute). Writes `orbit/orbit_smooth.mp4`. |
 | `BOUNCE=1` | With RIFE: add the reverse pass for a seamless loop. `RIFE_FPS` sets the output rate (default 30). |
 | `GPUS` | Cards to rent, cheapest estimated run first. Default `RTX_4090 L40S RTX_A6000 A40 RTX_3090`. |
@@ -87,7 +87,7 @@ Options (environment variables, all optional):
 | `KEEP=1` | Leave the box running after the job (you destroy it). |
 | `PULL_PLY=1` | Also bring home the raw per-frame .ply splats (about 700 MB). |
 
-Input: any video of one person, whole body in frame, static camera. The first 121 frames are used (about 4 s; sources
+Input: any video of one person, whole body in frame the whole time (a gently moving camera is fine). The first 121 frames are used (about 4 s; sources
 above 30 fps are resampled to 30 first). The pipeline crops to the tightest 9:16 window that holds the subject.
 
 ## What comes home
