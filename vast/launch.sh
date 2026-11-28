@@ -3,11 +3,13 @@
 # Rents one Vast.ai GPU, installs the pipeline (remote/setup.sh), runs it (remote/run.sh), copies the results back to
 # runs/<run_name>/ and destroys the instance. A budget guard destroys the box once max_usd (default 15) would be passed.
 # Needs: vastai CLI with an API key (~/.config/vastai/vast_api_key), an ssh key registered with Vast, SMPLX_DIR set to
-# your unpacked smplx folder. PILOT=1 and STRICT=1 pass through to run.sh. RIFE=2|4 (+ BOUNCE=1, RIFE_FPS) adds a smoothed orbit, orbit/orbit_smooth.mp4. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
+# your SMPL-X folder (or SMPLX_USER + SMPLX_PASS: the box downloads it with your own login). PILOT=1 and STRICT=1 pass through
+# to run.sh. LABEL, CLIP, CLIP_URL (optional) go into the run's page facts. RIFE=2|4 (+ BOUNCE=1, RIFE_FPS) adds a smoothed orbit, orbit/orbit_smooth.mp4. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
 set -euo pipefail
 VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
 HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
-VAST=${VAST:-vastai}; KEY=${VAST_SSH_KEY:-$HOME/.ssh/id_ed25519}; SMPLX_DIR=${SMPLX_DIR:?set SMPLX_DIR to your smplx folder}
+VAST=${VAST:-vastai}; KEY=${VAST_SSH_KEY:-$HOME/.ssh/id_ed25519}; SMPLX_DIR=${SMPLX_DIR:-}
+[ -n "$SMPLX_DIR" ] || { [ -n "${SMPLX_USER:-}" ] && [ -n "${SMPLX_PASS:-}" ]; } || { echo "set SMPLX_DIR to your smplx folder, or SMPLX_USER and SMPLX_PASS"; exit 1; }
 IMAGE=${IMAGE:-pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel}
 GPUS=${GPUS:-"RTX_4090 L40S RTX_A6000 A40 RTX_3090"}; DISK=${DISK:-120}
 say() { echo "$(date '+%F %T') $*" | tee -a "$RUN/launch.log"; [ -n "${NOTIFY:-}" ] && $NOTIFY "vast $NAME: $*" >/dev/null 2>&1 || true; }
@@ -65,9 +67,10 @@ say "up: $IP:$PORT"
 if ! $SSH test -f /workspace/STARTED 2>/dev/null; then
   RS="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
   eval $RS --exclude runs --exclude .git "$HERE/" root@$IP:/workspace/pipeline/
-  eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
+  if [ -n "$SMPLX_DIR" ]; then eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
+  else printf "%s\n%s\n" "$SMPLX_USER" "$SMPLX_PASS" | $SSH "umask 077; cat > /workspace/.smplx_cred"; fi   # via stdin: never on a command line
   eval $RS "$VID" root@$IP:/workspace/input.mp4
-  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'export RIFE=${RIFE:-} BOUNCE=${BOUNCE:-0} RIFE_FPS=${RIFE_FPS:-30} STRICT=${STRICT:-0}; bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
+  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'export RIFE=${RIFE:-} BOUNCE=${BOUNCE:-0} RIFE_FPS=${RIFE_FPS:-30} STRICT=${STRICT:-0} RUN_ID=$NAME; bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
   say "setup + run started"
 fi
 
@@ -90,5 +93,18 @@ eval $RSP --exclude='/views/***' --exclude='/frameset/***' --exclude='/result/**
   --include='ALL_DONE' --include='*.txt' --include='*.jpg' --include='*.mp4' --include='web/***' --include='crop/***' \
   $([ "${PULL_PLY:-0}" = 1 ] && echo "'--include=seq/ply/***'") --exclude='*' root@$IP:/workspace/out/ "$RUN/out/" || true
 [ -f "$RUN/out/ALL_DONE" ] && say "DONE: $RUN/out/orbit/orbit.mp4, page in $RUN/out/web" || say "job ended without ALL_DONE ($(tail -1 "$RUN/out/crop/check.txt" 2>/dev/null)), see $RUN/run.log"
+# page facts: what this run really cost and how long it took, for the badges on the run's page
+if [ -f "$RUN/out/web/runs.json" ]; then
+  COST=$(spent) MIN=$(grep -o "all done in [0-9]*" "$RUN/out/progress.log" 2>/dev/null | grep -o "[0-9]*$") python3 - "$RUN/out/web/runs.json" <<'PY' || true
+import json, os, sys
+p = sys.argv[1]; d = json.load(open(p)); r = d["runs"][0]
+m = int(os.environ.get("MIN") or 0)
+r["cost"] = f'{float(os.environ["COST"]):.2f}'
+if m: r["time"] = f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+for k, e in (("label", "LABEL"), ("clip", "CLIP"), ("clip_url", "CLIP_URL")):
+    if os.environ.get(e): r[k] = os.environ[e]
+json.dump(d, open(p, "w"), indent=1)
+PY
+fi
 [ "${KEEP:-0}" = 1 ] && say "KEEP=1: instance $ID left running" || down
 trap - EXIT

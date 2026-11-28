@@ -86,6 +86,7 @@ Options (environment variables, all optional):
 | `MAX_HOURS` | Wall-time cap. Default: budget / hourly price. |
 | `KEEP=1` | Leave the box running after the job (you destroy it). |
 | `PULL_PLY=1` | Also bring home the raw per-frame .ply splats (about 700 MB). |
+| `LABEL`, `CLIP`, `CLIP_URL` | Name and footage credit shown on the run's page (`out/web`), next to its real cost and time. |
 
 Input: any video of one person, whole body in frame the whole time (a gently moving camera is fine). The first 121 frames are used (about 4 s; sources
 above 30 fps are resampled to 30 first). The pipeline crops to the tightest 9:16 window that holds the subject.
