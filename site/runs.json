@@ -1,6 +1,34 @@
-{"runs": [
-  {"id": "stretch", "label": "Stretch", "cost": "1.78", "gpu": "RTX 4090", "time": "2 h 28 min", "mb": 92,
-   "clip": "Pexels 5510095", "clip_url": "https://www.pexels.com/video/a-woman-stretching-5510095/"},
-  {"id": "karate", "label": "Karate", "cost": "1.26", "gpu": "RTX 3090", "time": "4 h 35 min", "mb": 96,
-   "clip": "Pexels 7045243", "clip_url": "https://www.pexels.com/video/video-of-a-man-kicking-and-punching-7045243/"}
-]}
+{
+ "runs": [
+  {
+   "id": "stretch",
+   "label": "Stretch",
+   "cost": "1.78",
+   "gpu": "RTX 4090",
+   "time": "2 h 28 min",
+   "mb": 92,
+   "clip": "Pexels 5510095",
+   "clip_url": "https://www.pexels.com/video/a-woman-stretching-5510095/"
+  },
+  {
+   "id": "karate",
+   "label": "Karate",
+   "cost": "1.26",
+   "gpu": "RTX 3090",
+   "time": "4 h 35 min",
+   "mb": 96,
+   "clip": "Pexels 7045243",
+   "clip_url": "https://www.pexels.com/video/video-of-a-man-kicking-and-punching-7045243/"
+  },
+  {
+   "id": "dancer",
+   "label": "Dancer",
+   "cost": "0.97",
+   "gpu": "RTX 3090",
+   "time": "4 h 29 min",
+   "mb": 75,
+   "clip": "Pexels 6525514",
+   "clip_url": "https://www.pexels.com/video/woman-doing-exercises-indoor-6525514/"
+  }
+ ]
+}

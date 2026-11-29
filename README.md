@@ -19,6 +19,9 @@ The demo run, on one RTX 4090 at $0.47/h:
 | Training, 121 frames | 79 min (18 min for the first frame, then about 0.5 min each) |
 | **Total** | **2 h 28 min of work, about 3 h of box time with the download home, $1.78 all in** (GPU plus storage and transfer fees) |
 
+Four clips so far cost $0.97 to $1.78 each, all in (RTX 3090 or 4090; a 3090 is cheaper per run but slower). Budget $3 per
+clip to leave room for slower hosts and transfer fees.
+
 `vast/launch.sh` picks the cheapest offer for the job (GPU price times expected hours plus download fees), stops at your
 budget, and destroys the instance when it finishes or fails, checking that it is really gone.
 
