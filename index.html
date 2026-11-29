@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>mono-4dgs | One video in. A 4D splat out.</title>
 <meta name="description" content="Turn one video of a person into a 4D gaussian splat: a splat for every frame, orbit it while it plays. Runs end to end on one rented GPU.">
-<link rel="icon" href="media/brand/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="icon" href="media/brand/m4d.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=4">
 <script type="importmap">{"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
 "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/",
@@ -14,9 +14,12 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<svg id="cta-overlay" aria-hidden="true"><defs><filter id="cta-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<g id="cta-group"><path id="cta-path" fill="none" stroke="#FF3D6E" stroke-width="5" stroke-linecap="round" filter="url(#cta-glow)"/><path id="cta-head" fill="none" stroke="#FF3D6E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect id="cta-pill" rx="12"/><text id="cta-label">Try another clip</text></g></svg>
 <header class="masthead">
   <div class="wrap header-inner">
-    <a class="brand" href="#top" aria-label="mono-4dgs, back to top">mono-4dgs</a>
+    <a class="brand" href="#top" aria-label="mono-4dgs, back to top"><img src="media/brand/mono4dgs_wordmark.svg" alt="mono-4dgs" width="1592" height="172"></a>
     <nav aria-label="Sections">
       <a href="#workflow">How it works</a>
       <a href="#gpu">One GPU</a>
@@ -29,16 +32,25 @@
 
 <main id="main">
 <section class="hero" id="top" aria-label="mono-4dgs live 4D viewer">
+  <div class="run-chips" id="runs" role="group" aria-label="Choose a clip" hidden></div>
   <div class="hero-frame" id="stage">
+    <div class="panes">
+      <figure class="pane"><video id="ref" muted playsinline loop preload="auto" aria-label="Source video, the clock for every pane"></video><figcaption>Source</figcaption></figure>
+      <figure class="pane"><video id="pv-views" muted playsinline loop preload="auto" aria-label="Generated camera views"></video><figcaption>48 views</figcaption></figure>
+      <figure class="pane"><video id="pv-body" class="crop-left" muted playsinline loop preload="auto" aria-label="Body fit skeleton"></video><figcaption>Body</figcaption></figure>
+    </div>
+    <div class="splat-pane" id="splat-pane">
     <canvas id="splat" aria-label="4D splat viewer: drag to orbit"></canvas>
-    <figure class="ref" id="ref-box">
-      <button class="ref-toggle" id="ref-toggle" type="button" aria-label="Hide source video" aria-expanded="true">×</button>
-      <video id="ref" src="media/ref.mp4" muted playsinline loop preload="auto" aria-label="Source video, frame-locked to the splat"></video>
-      <figcaption>Source video</figcaption>
-    </figure>
+    <span class="pane-label">4D splat</span>
     <p class="hint" id="hint">drag to orbit · scroll to zoom</p>
-    <div class="loadgate" id="loadgate" hidden>
-      <button class="button" id="loadfull" type="button">Load the full 4D clip (90 MB)</button>
+    <div class="loader" id="loader" aria-live="polite">
+      <div class="loader-card">
+        <div class="loader-num"><span id="ld-n">0</span><span class="of" id="ld-of"> / 121</span></div>
+        <div class="loader-label" id="ld-label">Frames loaded</div>
+        <div class="loader-bar"><i id="ld-bar"></i></div>
+        <button class="button" id="loadfull" type="button" hidden>Load the full 4D clip (90 MB)</button>
+      </div>
+    </div>
     </div>
   </div>
   <div class="hero-controls" role="group" aria-label="Playback">
@@ -59,12 +71,6 @@
   <div class="wrap hero-copy">
     <div class="hero-text">
       <h1>One video in. A 4D splat out.</h1>
-      <ul class="badges" aria-label="Facts">
-        <li>121 frames</li>
-        <li>48 camera views</li>
-        <li>A splat per frame</li>
-        <li class="feat">$1.78 on one RTX 4090</li>
-      </ul>
     </div>
     <div class="actions">
       <a class="button" href="https://github.com/itsmetamike/mono-4dgs">View on GitHub</a>
@@ -103,17 +109,22 @@
   </ol>
   <div class="two-col cost">
     <table>
-      <caption>The demo run, one RTX 4090 at $0.47/h</caption>
+      <caption>Typical run on one 24 GB GPU</caption>
+      <thead>
+        <tr><th scope="col">Step</th><th scope="col">Time</th></tr>
+      </thead>
       <tbody>
-        <tr><th scope="row">Setup</th><td>10 min</td></tr>
-        <tr><th scope="row">48 views</th><td>50 min</td></tr>
-        <tr><th scope="row">Frameset export</th><td>9 min</td></tr>
-        <tr><th scope="row">Training, 121 frames</th><td>79 min</td></tr>
-        <tr class="total"><th scope="row">Total</th><td>2 h 28 min · <em class="hl">$1.78</em> all in</td></tr>
+        <tr><th scope="row">Setup</th><td>~15 min</td></tr>
+        <tr><th scope="row">48 views</th><td>~1 h</td></tr>
+        <tr><th scope="row">Frameset export</th><td>~15 min</td></tr>
+        <tr><th scope="row">Training, 121 frames</th><td>~2 h</td></tr>
+        <tr class="total"><th scope="row">Total</th><td>~3.5 h</td></tr>
+        <tr class="total"><th scope="row">Cost, all in</th><td>~$1.50</td></tr>
       </tbody>
     </table>
     <div class="prose">
       <p>One script does the whole job: rent, set up, run every step, bring the splats home, destroy the box. No GPU of your own needed.</p>
+      <p>Across the clips on this page a full run cost <em class="hl" id="cost-range">$0.97 to $1.78</em>, storage and transfer included. Most clips land between $1 and $2; set a $4 budget to leave room for slow hosts.</p>
       <p>Built to run on <a class="inline" href="https://cloud.vast.ai/?ref_id=879419">Vast.ai</a> (referral link).</p>
     </div>
   </div>
@@ -122,11 +133,10 @@
 <section id="limitations" class="wrap section" aria-labelledby="limits-title">
   <h2 id="limits-title">Limitations</h2>
   <ul class="feature-grid">
-    <li><b>The subject only</b>No room or background is built. The splat is the person, on black.</li>
+    <li><b>One person</b>One subject per clip, whole body in frame. No room or background is built: the splat is the person, on black.</li>
     <li><b>Base colour</b>Splats render their base colour only, so shiny clothes lose a little sheen from the side.</li>
     <li><b>121 frames per clip</b>About 4 seconds at 30 fps. Longer clips need splitting.</li>
     <li><b>Generated angles</b>The back and sides come from generated views, not filmed ones, so unseen detail is a best guess.</li>
-    <li><b>Fast motion</b>Quick spins and fast arms blur across frames.</li>
     <li><b>24 GB GPU</b>The full run needs a 24 GB card such as an RTX 4090 or 3090.</li>
   </ul>
 </section>
@@ -134,26 +144,28 @@
 <section id="run" class="wrap section" aria-labelledby="run-title">
   <h2 id="run-title">Run it</h2>
   <ol class="install-steps">
-    <li>Install the Vast CLI and add your key: <code>pip install vastai &amp;&amp; vastai set api-key &lt;key&gt;</code></li>
-    <li>Get SMPL-X (licensed) from <a href="https://smpl-x.is.tue.mpg.de/">smpl-x.is.tue.mpg.de</a> and point <code>SMPLX_DIR</code> at it.</li>
+    <li>Make a <a href="https://cloud.vast.ai/?ref_id=879419">Vast.ai</a> account, then install the CLI and add your key: <code>pip install vastai &amp;&amp; vastai set api-key &lt;key&gt;</code></li>
+    <li>Register for <a href="https://smpl-x.is.tue.mpg.de/">SMPL-X</a> (licensed per user) and either point <code>SMPLX_DIR</code> at <code>SMPLX_NEUTRAL.npz</code> or set your login as <code>SMPLX_USER</code> / <code>SMPLX_PASS</code>.</li>
+    <li>Optional, better masks: get <a href="https://huggingface.co/facebook/sam3">SAM 3</a> access on Hugging Face and set your read token as <code>HF_TOKEN</code>.</li>
     <li>Prove the box with a short pilot: <code>PILOT=1 vast/launch.sh my_clip.mp4 pilot 3</code></li>
-    <li>Run the full clip with a budget cap: <code>vast/launch.sh my_clip.mp4 full 15</code></li>
+    <li>Run the full clip with a budget cap: <code>vast/launch.sh my_clip.mp4 full 4</code></li>
   </ol>
-  <p class="fine">Results land in <code>runs/&lt;name&gt;/out/</code>. Any Linux box with a 24 GB NVIDIA GPU works too: <code>bash remote/setup.sh &amp;&amp; bash remote/run.sh video.mp4 out</code></p>
   <div class="links"><a href="https://github.com/itsmetamike/mono-4dgs#readme">Full README →</a><a href="https://github.com/itsmetamike/mono-4dgs/tree/main/tools">Tools →</a></div>
 </section>
 
 <section id="credits" class="wrap section" aria-labelledby="credits-title">
   <h2 id="credits-title">Credits</h2>
   <ul class="feature-grid">
-    <li><b>4DAnyone</b>ant-research. The 48 synced views and the body fit.</li>
-    <li><b>ComfyUI-SplatKit</b>mickmumpitz, MIT. The per-frame splat trainer.</li>
-    <li><b>SAM 2.1</b>Meta, Apache 2.0. The masks.</li>
-    <li><b>GVHMR + SMPL-X</b>The body model. SMPL-X is licensed separately.</li>
-    <li><b>RIFE</b>The smooth in-betweens in the orbit render.</li>
-    <li><b>Spark + three.js</b>The web viewer.</li>
+    <li><b><a href="https://github.com/ant-research/4DAnyone">4DAnyone</a></b>ant-research. The 48 synced views and the body fit.</li>
+    <li><b><a href="https://docs.nerf.studio/nerfology/methods/splat.html">Splatfacto</a> + <a href="https://github.com/nerfstudio-project/gsplat">gsplat</a></b>nerfstudio, Apache 2.0. The per-frame splat trainer and rasterizer.</li>
+    <li><b><a href="https://github.com/facebookresearch/sam3">SAM 3</a></b>Meta, SAM License. The masks, from the text prompt “person” (<a href="https://github.com/facebookresearch/sam2">SAM 2.1</a> without access).</li>
+    <li><b><a href="https://github.com/zju3dv/GVHMR">GVHMR</a> + <a href="https://smpl-x.is.tue.mpg.de/">SMPL-X</a></b>The body model. SMPL-X is licensed separately.</li>
+    <li><b><a href="https://github.com/mickmumpitz/ComfyUI-SplatKit">ComfyUI-SplatKit</a></b>mickmumpitz, MIT. The frameset exporter and per-frame training loop.</li>
+    <li><b><a href="https://github.com/ZhengPeng7/BiRefNet">BiRefNet</a></b>MIT. The training mattes.</li>
+    <li><b><a href="https://github.com/hzwer/Practical-RIFE">RIFE</a></b>MIT. The smooth in-betweens in the orbit render.</li>
+    <li><b><a href="https://github.com/sparkjsdev/spark">Spark</a> + <a href="https://threejs.org/">three.js</a></b>MIT. The web viewer.</li>
   </ul>
-  <p class="fine">Footage: <a href="https://www.pexels.com/video/a-woman-stretching-5510095/">Pexels 5510095</a>. This repo: MIT. Every model keeps its own licence; check them before commercial use.</p>
+  <p class="fine"><span id="footage">Footage: <a href="https://www.pexels.com/video/a-woman-stretching-5510095/">Pexels 5510095</a>.</span> This repo: MIT. Every model keeps its own licence; check them before commercial use.</p>
 </section>
 </main>
 
@@ -161,6 +173,6 @@
   <a class="maker" href="https://github.com/itsmetamike"><img src="media/brand/brutus_labs.svg" alt="Brutus Labs" width="68" height="56"><span>by itsmetamike</span></a>
   <a href="#top">Back to top ↑</a>
 </footer>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
