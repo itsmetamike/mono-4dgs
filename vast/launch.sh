@@ -4,7 +4,8 @@
 # runs/<run_name>/ and destroys the instance. A budget guard destroys the box once max_usd (default 15) would be passed.
 # Needs: vastai CLI with an API key (~/.config/vastai/vast_api_key), an ssh key registered with Vast, SMPLX_DIR set to
 # your SMPL-X folder (or SMPLX_USER + SMPLX_PASS: the box downloads it with your own login). PILOT=1 and STRICT=1 pass through
-# to run.sh. LABEL, CLIP, CLIP_URL (optional) go into the run's page facts. RIFE=2|4 (+ BOUNCE=1, RIFE_FPS) adds a smoothed orbit, orbit/orbit_smooth.mp4. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
+# to run.sh. LABEL, CLIP, CLIP_URL (optional) go into the run's page facts. HF_TOKEN (optional, with access to the gated
+# facebook/sam3) makes the crop step use SAM 3; CLIP_START=seconds skips the start of the video. RIFE=2|4 (+ BOUNCE=1, RIFE_FPS) adds a smoothed orbit, orbit/orbit_smooth.mp4. MAX_HOURS caps wall time (default max_usd / price). Optional NOTIFY="cmd" gets each status line as $1.
 set -euo pipefail
 VID=$(realpath "$1"); NAME=$2; MAX_USD=${3:-15}
 HERE=$(cd "$(dirname "$0")/.." && pwd); RUN=$HERE/runs/$NAME; mkdir -p "$RUN"
@@ -69,8 +70,9 @@ if ! $SSH test -f /workspace/STARTED 2>/dev/null; then
   eval $RS --exclude runs --exclude .git "$HERE/" root@$IP:/workspace/pipeline/
   if [ -n "$SMPLX_DIR" ]; then eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
   else printf "%s\n%s\n" "$SMPLX_USER" "$SMPLX_PASS" | $SSH "umask 077; cat > /workspace/.smplx_cred"; fi   # via stdin: never on a command line
+  if [ -n "${HF_TOKEN:-}" ]; then printf "%s\n" "$HF_TOKEN" | $SSH "umask 077; cat > /workspace/.hf_token"; fi   # same for the HF token
   eval $RS "$VID" root@$IP:/workspace/input.mp4
-  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'export RIFE=${RIFE:-} BOUNCE=${BOUNCE:-0} RIFE_FPS=${RIFE_FPS:-30} STRICT=${STRICT:-0} RUN_ID=$NAME; bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
+  $SSH "touch /workspace/STARTED; cd /workspace && tmux new -d -s job 'export RIFE=${RIFE:-} BOUNCE=${BOUNCE:-0} RIFE_FPS=${RIFE_FPS:-30} STRICT=${STRICT:-0} RUN_ID=$NAME CLIP_START=${CLIP_START:-}; bash pipeline/remote/setup.sh > setup.log 2>&1 && PILOT=${PILOT:-0} bash pipeline/remote/run.sh input.mp4 out > run.log 2>&1; touch /workspace/JOB_EXIT'"
   say "setup + run started"
 fi
 

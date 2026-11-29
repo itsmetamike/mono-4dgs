@@ -9,7 +9,7 @@ set -euo pipefail
 WORK=${WORK:-/workspace}; REPO=$(cd "$(dirname "$0")/.." && pwd)
 FDA_COMMIT=6dcf626            # ant-research/4DAnyone
 SK_COMMIT=47c93ee             # mickmumpitz/ComfyUI-SplatKit
-export HF_HOME=$WORK/cache/hf TORCH_HOME=$WORK/cache/torch UV_CACHE_DIR=$WORK/cache/uv
+export WORK HF_HOME=$WORK/cache/hf TORCH_HOME=$WORK/cache/torch UV_CACHE_DIR=$WORK/cache/uv
 mkdir -p "$WORK" && cd "$WORK"
 log() { echo "$(date '+%F %T') setup: $*"; }
 
@@ -58,6 +58,17 @@ PY
 fi
 if [ -d "$WORK/smplx" ]; then rsync -a "$WORK/smplx" 4DAnyone/models/body_models/; fi
 [ -d 4DAnyone/models/body_models/smplx ] || { echo "missing SMPL-X: copy the smplx folder to $WORK/smplx"; exit 1; }
+
+if [ -f "$WORK/.hf_token" ]; then
+  log "SAM 3 (gated): downloading with your HF token"
+  $PY - <<'PY' && touch "$HF_HOME/SAM3_READY" || echo "SAM 3 download failed (no access yet?): the crop step will use SAM 2.1"
+import os
+from huggingface_hub import snapshot_download
+tok = open(os.environ["WORK"] + "/.hf_token").read().strip()
+snapshot_download("facebook/sam3", allow_patterns=["*.json", "*.txt", "model.safetensors"], token=tok)
+PY
+  rm -f "$WORK/.hf_token"
+fi
 
 log "model weights (4DAnyone, GVHMR, BiRefNet, VGG-19)"
 (cd 4DAnyone && $PY scripts/download_model.py && $PY -c "from fdanyone.download import ensure_perceptual_vgg19; print(ensure_perceptual_vgg19('models'))")

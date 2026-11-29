@@ -1,7 +1,8 @@
 #!/bin/bash
 # remote/run.sh <video> [out_dir]: one video of a person -> 4D gaussian splat (one splat per frame) -> 360 orbit video.
-#   1. trim/resample to 121 frames          (4DAnyone's clip length; sources above 30 fps are resampled to 30 first)
-#   2. SAM 2.1 per frame -> tightest 9:16 crop around the performer, then a clip check (subject out of frame fails it;
+#   1. trim/resample to 121 frames          (4DAnyone's clip length; sources above 30 fps are resampled to 30 first;
+#      CLIP_START=seconds skips the start)
+#   2. SAM 3 (or SAM 2.1 without HF access) per frame -> tightest 9:16 crop around the performer, then a clip check (subject out of frame fails it;
 #      camera motion is only a warning); STRICT=1 stops the run here if the clip fails, before the expensive steps
 #   3. 4DAnyone: 48 generated camera views   (16 per ring at -10, 15, 35 degrees)
 #   4. SplatKit frameset export (BiRefNet mattes, camera json)
@@ -26,19 +27,20 @@ mark() { touch "$OUT/$1.done"; }
 T00=$(date +%s); log "start $VID -> $OUT (views $((VPL*3)), frames $FRAMES, $(nvidia-smi --query-gpu=name --format=csv,noheader))"
 
 if ! stage clip; then
-  D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$VID")
+  D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$VID"); D=$(python3 -c "print(max(0.1, $D - ${CLIP_START:-0}))")
   N=$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$VID")
   R=$(ffprobe -v error -select_streams v -show_entries stream=r_frame_rate -of csv=p=0 "$VID" | python3 -c "import sys;a,b=sys.stdin.read().split(chr(47));print(float(a)/float(b))")
+  [ -n "${CLIP_START:-}" ] && N=$(python3 -c "print(int($N - $CLIP_START * $R))")
   PRE=""; if python3 -c "import sys;sys.exit(0 if $R > 30.5 else 1)"; then PRE="fps=30,"; N=$(python3 -c "print(int($D*30))"); fi
   if [ "$N" -ge 121 ]; then VF="${PRE}select=lt(n\,121),setpts=N/30/TB"; else VF="${PRE}fps=121/$D,setpts=N/30/TB"; fi
-  ffmpeg -v error -y -i "$VID" -vf "$VF,scale=-2:1920" -r 30 -frames:v 121 -an -c:v libx264 -crf 12 -pix_fmt yuv420p "$OUT/clip_121.mp4"
+  ffmpeg -v error -y $([ -n "${CLIP_START:-}" ] && echo -ss "$CLIP_START") -i "$VID" -vf "$VF,scale=-2:1920" -r 30 -frames:v 121 -an -c:v libx264 -crf 12 -pix_fmt yuv420p "$OUT/clip_121.mp4"
   mark clip; log "clip: 121 frames"
 fi
 
 if ! stage crop; then
   $PY "$REPO/tools/sam_crop.py" "$OUT/clip_121.mp4" "$OUT/crop" > "$OUT/crop.log" 2>&1 || { tail "$OUT/crop.log"; exit 1; }
   ffmpeg -v error -y -i "$OUT/clip_121.mp4" -vf "crop=$(cat "$OUT/crop/crop.txt")" -c:v libx264 -crf 12 -pix_fmt yuv420p "$OUT/input_121.mp4"
-  mark crop; log "crop $(cat "$OUT/crop/crop.txt")"
+  mark crop; log "crop $(cat "$OUT/crop/crop.txt") by $(cat "$OUT/crop/segmenter.txt" 2>/dev/null)"
 fi
 
 if ! stage check; then
