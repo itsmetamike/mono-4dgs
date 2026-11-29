@@ -1,6 +1,10 @@
 ![mono-4dgs. One video in. A 4D splat out.](docs/media/readme_title.png)
 
 - **One video of a person becomes a 4D gaussian splat.** A splat per frame, 121 frames, that you can orbit while it plays.
+- **Built on open source.** The pipeline stands on community work: [4DAnyone](https://github.com/ant-research/4DAnyone)
+  for the camera views, [SAM 3](https://github.com/facebookresearch/sam3) for the masks and
+  [Splatfacto](https://docs.nerf.studio/nerfology/methods/splat.html) on [gsplat](https://github.com/nerfstudio-project/gsplat)
+  for training. Full list in [Credits](#credits).
 - **Runs end to end on one rented GPU.** Built to run on [Vast.ai](https://cloud.vast.ai/?ref_id=879419): the launcher
   rents the box, every step runs there, the results come home and the box is destroyed.
 - **About $1.50 a clip.** Roughly 3.5 hours on a 24 GB card, with a hard budget cap.
