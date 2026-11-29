@@ -16,16 +16,18 @@ function syncLabels() {
   $("loadfull").textContent = smallMq.matches ? `Load full 4D (${sizeMB} MB)` : `Load the full 4D clip (${sizeMB} MB)`;
 }
 smallMq.addEventListener("change", syncLabels);
-const refBox = $("ref-box"), refToggle = $("ref-toggle");
-refToggle.onclick = () => {
-  const closed = refBox.classList.toggle("collapsed");
-  refToggle.textContent = closed ? "Source" : "×";
-  refToggle.setAttribute("aria-label", closed ? "Show source video" : "Hide source video");
-  refToggle.setAttribute("aria-expanded", String(!closed));
-};
 
 // ---------------------------------------------------------------- viewer (shared across runs)
-const canvas = $("splat"), stage = $("stage"), ref = $("ref"), slider = $("t");
+const canvas = $("splat"), stage = $("splat-pane"), ref = $("ref"), slider = $("t");
+// the views and body panes follow the source video (the clock); they re-seek only when they drift past ~1.5 frames
+const followers = [$("pv-views"), $("pv-body")];
+function follow(force) {
+  for (const v of followers) {
+    if (!v.src) continue;
+    if (force || Math.abs(v.currentTime - ref.currentTime) > 0.05) v.currentTime = ref.currentTime;
+    if (ref.paused && !v.paused) v.pause(); else if (!ref.paused && v.paused) v.play().catch(() => {});
+  }
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
@@ -64,6 +66,7 @@ function resize() {
   if (!touched) openView();
 }
 addEventListener("resize", resize);
+new ResizeObserver(resize).observe(stage);
 resize();
 
 const spinBtn = $("spin"), matchBtn = $("match");
@@ -110,8 +113,6 @@ async function loadRun(run) {
   document.querySelectorAll(".run-chip").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === run.id)));
   if (location.hash.slice(1) !== run.id) history.replaceState(null, "", `#${run.id}`);
   // facts
-  $("fact-cost").textContent = `$${run.cost} on one ${run.gpu}`;
-  $("fact-time").textContent = run.time;
   $("footage").innerHTML = `Footage: <a href="${run.clip_url}">${run.clip}</a>.`;
   // drop the old splats
   for (const m of frames) if (m) { root.remove(m); m.dispose?.(); }
@@ -124,10 +125,12 @@ async function loadRun(run) {
   COUNTS = run.counts || [];
   try { const r = await fetch(`${BASE}counts.json`); if (r.ok) { const c = await r.json(); if (Array.isArray(c) && c.length) COUNTS = c; } } catch {}
   LAST = Math.max(COUNTS.length - 1, 1); YMAX = Math.ceil(Math.max(...COUNTS, 10000) * 1.1 / 10000) * 10000;
-  ref.src = `${BASE}media/ref.mp4`; ref.currentTime = 0; setPlaying(true);
+  ref.src = `${BASE}media/ref.mp4`; ref.currentTime = 0;
+  $("pv-views").src = `${BASE}media/step2_views.mp4`; $("pv-body").src = `${BASE}media/step3_body.mp4`;
+  setPlaying(true);
   progress();
   await load(0, g); if (g !== gen) return; show(0);
-  if (coarse && small) { $("loadfull").hidden = false; $("loadfull").onclick = () => loadRest(g); $("status").textContent = "frame 0 only"; $("ld-label").textContent = "Frame 0 ready · drag it"; }
+  if (coarse && small) { $("loadfull").hidden = false; $("loadfull").onclick = () => loadRest(g); $("status").textContent = "frame 0 only"; $("ld-label").textContent = "Frame 0 ready"; }
   else loadRest(g);
   selectStep(currentStep);
 }
@@ -143,12 +146,13 @@ function setFrame(f) {
 }
 const hasRVFC = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
 if (hasRVFC) {
-  const tick = (_, md) => { setFrame(Math.floor(md.mediaTime * FPS + 0.01)); ref.requestVideoFrameCallback(tick); };
+  const tick = (_, md) => { setFrame(Math.floor(md.mediaTime * FPS + 0.01)); follow(false); ref.requestVideoFrameCallback(tick); };
   ref.requestVideoFrameCallback(tick);
 }
-ref.addEventListener("seeked", () => setFrame(Math.floor(ref.currentTime * FPS + 0.01)));
+ref.addEventListener("seeked", () => { setFrame(Math.floor(ref.currentTime * FPS + 0.01)); follow(true); });
 function setPlaying(on) {
   if (on) ref.play().catch(() => {}); else ref.pause();
+  follow(true);
   playBtn.textContent = on ? "Pause" : "Play"; playBtn.setAttribute("aria-pressed", on);
 }
 playBtn.onclick = () => setPlaying(ref.paused);
@@ -170,14 +174,14 @@ renderer.setAnimationLoop(now => {
 const vid = (src, cls) => `<figure class="frame ${cls}"><video src="${BASE}media/${src}" muted playsinline loop autoplay preload="metadata"></video></figure>`;
 const STEPS = [
   { title: "Find the subject", cls: "", html: () => vid("step1_src.mp4", "portrait") + vid("step1_mask.mp4", "portrait"),
-    text: "<b>SAM 2.1</b> masks the subject in all 121 frames, prompted by a person box from Faster R-CNN. The white box is the training crop: the tightest 9:16 window that holds the subject in every frame." },
+    text: "<b>SAM 3</b> masks the subject in all 121 frames from the text prompt “person”. The white box is the training crop: the tightest 9:16 window that holds the subject in every frame." },
   { title: "48 synced views", cls: "", html: () => `<div class="wide-wrap"><div class="wide-scroll">${vid("step2_views.mp4", "")}</div><p class="scroll-hint">Swipe for all 16 views →</p></div>`,
     text: "<b>4DAnyone</b> generates 16 angles × 3 heights = 48 camera views from the one video, all in sync, frame for frame. One ring of 16 is shown." },
   { title: "Fit the body", cls: "", html: () => `<div class="wide-wrap"><div class="wide-scroll">${vid("step3_body.mp4", "")}</div><p class="scroll-hint">Swipe for side &amp; back →</p></div>`,
     text: "A body fit (<b>GVHMR + SMPL-X</b>) gives one skeleton, seen here from the front, 45°, the side and the back. The trainer uses it to carry the splat from frame to frame." },
   { title: "A splat for every frame", cls: "", html: () => vid("step4_dots.mp4", "portrait") +
       `<div class="graphbox"><div class="readout" id="readout"></div><div class="readout-sub" id="readout-sub">GAUSSIANS · FRAME 000</div><svg class="graph" id="graph" viewBox="0 0 600 300" role="img" aria-label="Gaussians per frame"></svg></div>`,
-    text: "<b>ComfyUI-SplatKit</b> trains one splat per frame. Frame 0 trains from scratch for 30,000 steps; every frame after starts from the last and trains for 2,000. Stale splats fade out every frame, so the count holds flat across the clip. Each dot is one gaussian." },
+    text: "<b>Splatfacto</b> on <b>gsplat</b> trains one splat per frame. Frame 0 trains from scratch for 30,000 steps; every frame after starts from the last and trains for 2,000. Stale splats fade out every frame, so the count holds flat across the clip. Each dot is one gaussian." },
   { title: "Walk all the way round", cls: "single", html: () => vid("step5_orbit.mp4", "portrait"),
     text: "The finished orbit render, 1080×1920, with in-between frames from <b>RIFE</b>. Or drag it yourself, <a class=\"inline\" href=\"#top\">up top ↑</a>" },
 ];
@@ -225,6 +229,47 @@ const RUNS = (await (await fetch("runs.json")).json()).runs;
 const chips = $("runs");
 chips.innerHTML = RUNS.map(r => `<button class="run-chip" type="button" data-id="${r.id}" aria-pressed="false">${r.label}</button>`).join("");
 chips.hidden = RUNS.length < 2;
+// the cost line under "Built to run on one rented GPU" covers whichever runs this page shows
+const costs = RUNS.map(r => parseFloat(r.cost)).filter(x => x > 0);
+if (costs.length) $("cost-range").textContent = costs.length > 1
+  ? `$${Math.min(...costs).toFixed(2)} to $${Math.max(...costs).toFixed(2)}` : `$${costs[0].toFixed(2)}`;
 chips.querySelectorAll(".run-chip").forEach(b => b.onclick = () => { const r = RUNS.find(x => x.id === b.dataset.id); if (r && r !== RUN) loadRun(r); });
 addEventListener("hashchange", () => { const r = RUNS.find(x => x.id === location.hash.slice(1)); if (r && r !== RUN) loadRun(r); });
 loadRun(RUNS.find(x => x.id === location.hash.slice(1)) || RUNS[0]);
+
+// ---------------------------------------------------------------- "Try another clip": the arrow from the panes to the chips
+// Plays once, just after the first clip finishes its first full playthrough, drawn over the source / views / body panes
+// (never over the splat). Not at all with reduced motion, a single run, or once someone has already switched clip.
+(() => {
+  const svg = $("cta-overlay"), path = $("cta-path"), head = $("cta-head"), label = $("cta-label"), pill = $("cta-pill");
+  if (RUNS.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const panes = document.querySelector(".panes");
+  let switched = false, last = 0, poll = 0;
+  chips.addEventListener("click", () => { switched = true; clearInterval(poll); svg.classList.remove("run"); chips.classList.remove("cta-pulse"); });
+  function play() {
+    const sX = scrollX, sY = scrollY, W = innerWidth;
+    svg.style.height = document.documentElement.scrollHeight + "px";
+    const r = el => { const q = el.getBoundingClientRect(); return { left: q.left + sX, top: q.top + sY, width: q.width, height: q.height }; };
+    const f = r(panes), end = r(chips.lastElementChild);
+    const sx = f.left + f.width * 0.5, sy = f.top + f.height * (W < 800 ? 0.62 : 0.55);
+    const ex = end.left + end.width + 14, ey = end.top + end.height / 2;
+    const d = `M${sx},${sy} C${sx},${sy - (sy - ey) * 0.8} ${ex + Math.max(50, (sx - ex) * 0.5)},${ey} ${ex},${ey}`;
+    path.setAttribute("d", d);
+    const L = path.getTotalLength(), p1 = path.getPointAtLength(L), p0 = path.getPointAtLength(Math.max(0, L - 2));
+    const a = Math.atan2(p1.y - p0.y, p1.x - p0.x), k = 20, s = 0.55;
+    head.setAttribute("d", `M${p1.x - k * Math.cos(a - s)},${p1.y - k * Math.sin(a - s)} L${p1.x},${p1.y} L${p1.x - k * Math.cos(a + s)},${p1.y - k * Math.sin(a + s)}`);
+    label.setAttribute("x", sx); label.setAttribute("y", sy + 34); label.setAttribute("text-anchor", "middle");
+    let bb = label.getBBox(); const shift = Math.min(0, sX + W - 16 - (bb.x + bb.width)) + Math.max(0, sX + 16 - bb.x);
+    label.setAttribute("x", sx + shift); bb = label.getBBox();
+    pill.setAttribute("x", bb.x - 16); pill.setAttribute("y", bb.y - 10); pill.setAttribute("width", bb.width + 32); pill.setAttribute("height", bb.height + 20);
+    svg.classList.remove("run"); path.style.strokeDasharray = path.style.strokeDashoffset = L; void svg.getBoundingClientRect();
+    svg.classList.add("run"); chips.classList.add("cta-pulse"); setTimeout(() => chips.classList.remove("cta-pulse"), 3400);
+  }
+  // the first playthrough is done when the clock wraps from the last frames back to the start
+  poll = setInterval(() => {
+    if (switched) return clearInterval(poll);
+    if (last > N - 8 && cur < 8) { clearInterval(poll); play(); }
+    last = cur;
+  }, 100);
+  addEventListener("resize", () => svg.classList.remove("run"));
+})();
