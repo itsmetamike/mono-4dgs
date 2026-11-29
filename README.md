@@ -58,6 +58,8 @@ budget, and destroys the instance when it finishes or fails, checking that it is
 
 ## Run it
 
+Using a coding agent (Claude Code, Codex, Cursor)? Point it at [AGENTS.md](AGENTS.md): it walks the agent through every step below, keeps your keys out of the chat and never leaves a GPU running.
+
 Everything runs on one rented Vast.ai GPU, on your own account: the launcher rents the box, every step runs there, the
 results come home and the box is destroyed. Your machine only needs bash, python3, rsync and ssh.
 
