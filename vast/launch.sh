@@ -68,7 +68,7 @@ say "up: $IP:$PORT"
 if ! $SSH test -f /workspace/STARTED 2>/dev/null; then
   RS="rsync -a -e \"ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null\""
   eval $RS --exclude runs --exclude .git "$HERE/" root@$IP:/workspace/pipeline/
-  if [ -n "$SMPLX_DIR" ]; then eval $RS "$SMPLX_DIR/" root@$IP:/workspace/smplx/
+  if [ -n "$SMPLX_DIR" ]; then eval $RS "'--include=SMPLX_NEUTRAL.npz'" "'--exclude=*'" "$SMPLX_DIR/" root@$IP:/workspace/smplx/
   else printf "%s\n%s\n" "$SMPLX_USER" "$SMPLX_PASS" | $SSH "umask 077; cat > /workspace/.smplx_cred"; fi   # via stdin: never on a command line
   if [ -n "${HF_TOKEN:-}" ]; then printf "%s\n" "$HF_TOKEN" | $SSH "umask 077; cat > /workspace/.hf_token"; fi   # same for the HF token
   eval $RS "$VID" root@$IP:/workspace/input.mp4
