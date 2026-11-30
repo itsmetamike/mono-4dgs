@@ -12,38 +12,22 @@ SK_COMMIT=47c93ee             # mickmumpitz/ComfyUI-SplatKit
 export WORK HF_HOME=$WORK/cache/hf TORCH_HOME=$WORK/cache/torch UV_CACHE_DIR=$WORK/cache/uv
 mkdir -p "$WORK" && cd "$WORK"
 log() { echo "$(date '+%F %T') setup: $*"; }
+# hosts' networks blip: network steps get three tries (30 s apart) before the setup fails, and every curl has a timeout so
+# a stalled download can't hang the box (the launcher's stall check is the last resort)
+retry() { local n; for n in 1 2 3; do "$@" && return 0; log "attempt $n failed: $*"; sleep 30; done; return 1; }
+CURL="curl -sfL --connect-timeout 30 --max-time 1800 --retry 3 --retry-delay 10"
 
 log "system packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq && apt-get install -y -qq ffmpeg git build-essential ninja-build rsync tmux >/dev/null
-command -v uv >/dev/null || pip install -q uv
+retry bash -c "apt-get update -qq && apt-get install -y -qq ffmpeg git build-essential ninja-build rsync tmux >/dev/null"
+command -v uv >/dev/null || retry pip install -q uv
 
-log "4DAnyone @ $FDA_COMMIT"
-[ -d 4DAnyone ] || git clone -q https://github.com/ant-research/4DAnyone.git
-(cd 4DAnyone && git checkout -q $FDA_COMMIT && git submodule update -q --init third_party/GVHMR)
-
-log "ComfyUI-SplatKit @ $SK_COMMIT + warm start"
-[ -d ComfyUI-SplatKit ] || git clone -q https://github.com/mickmumpitz/ComfyUI-SplatKit.git
-(cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-warm-start.patch" 2>/dev/null \
-   && git apply "$REPO/patches/splatkit-warm-start.patch" || grep -q "warm start: opacity" core/splatting/training/trainer.py; })
-
-# SplatKit's vendored exporter runs in the 4DAnyone env (as on our own box). Its own requirements pin
-# transformers<5, which clashes with 4DAnyone's 5.17 pin, so they are not installed.
-log "python env (torch 2.8 cu128, 4DAnyone, gsplat 1.4, SAM 2.1)"
-[ -x venv/bin/python ] || uv venv -q -p 3.11 venv
-PY=$WORK/venv/bin/python
-TI="--extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match"
-uv pip install -q --python $PY $TI "torch==2.8.0" "torchvision==0.23.0"
-uv pip install -q --python $PY $TI -r 4DAnyone/requirements.txt
-uv pip install -q --python $PY $TI "gsplat==1.4.0" "pytorch-msssim==1.0.0" plyfile ninja iopath
-SAM2_BUILD_CUDA=0 uv pip install -q --python $PY --no-deps "git+https://github.com/facebookresearch/sam2.git"
-
+# SMPL-X first: a wrong login or a missing file fails here, a minute in, not after the long installs
 log "SMPL-X"
-mkdir -p 4DAnyone/models/body_models
 if [ ! -f "$WORK/smplx/SMPLX_NEUTRAL.npz" ] && [ -f "$WORK/.smplx_cred" ]; then
   log "SMPL-X: downloading with your account"; mkdir -p "$WORK/cache"
   ( set +x; IFS= read -r U < "$WORK/.smplx_cred"; IFS= read -r P < <(sed -n 2p "$WORK/.smplx_cred")
-    curl -sfL --data-urlencode "username=$U" --data-urlencode "password=$P" \
+    printf '%s' "$P" | $CURL --data-urlencode "username=$U" --data-urlencode "password@-" \
       "https://download.is.tue.mpg.de/download.php?domain=smplx&sfile=models_smplx_v1_1.zip" -o "$WORK/cache/smplx.zip" ) || true
   rm -f "$WORK/.smplx_cred"
   mkdir -p "$WORK/smplx"
@@ -54,8 +38,30 @@ n = [x for x in z.namelist() if x.endswith("SMPLX_NEUTRAL.npz")][0]
 open(sys.argv[2] + "/SMPLX_NEUTRAL.npz", "wb").write(z.read(n))
 PY
   rm -f "$WORK/cache/smplx.zip"
-  [ -f "$WORK/smplx/SMPLX_NEUTRAL.npz" ] || { echo "SMPL-X download failed: check SMPLX_USER/SMPLX_PASS and that you accepted the licence on smpl-x.is.tue.mpg.de"; exit 1; }
 fi
+[ -f "$WORK/smplx/SMPLX_NEUTRAL.npz" ] || { echo "SMPL-X missing: with SMPLX_USER/SMPLX_PASS check the login and that you accepted the licence on smpl-x.is.tue.mpg.de; with SMPLX_DIR check it holds SMPLX_NEUTRAL.npz"; exit 1; }
+
+log "4DAnyone @ $FDA_COMMIT"
+[ -d 4DAnyone/.git ] || { rm -rf 4DAnyone; retry git clone -q https://github.com/ant-research/4DAnyone.git; }
+(cd 4DAnyone && git checkout -q $FDA_COMMIT && retry git submodule update -q --init third_party/GVHMR)
+
+log "ComfyUI-SplatKit @ $SK_COMMIT + warm start"
+[ -d ComfyUI-SplatKit/.git ] || { rm -rf ComfyUI-SplatKit; retry git clone -q https://github.com/mickmumpitz/ComfyUI-SplatKit.git; }
+(cd ComfyUI-SplatKit && git checkout -q $SK_COMMIT && { git apply --check "$REPO/patches/splatkit-warm-start.patch" 2>/dev/null \
+   && git apply "$REPO/patches/splatkit-warm-start.patch" || grep -q "warm start: opacity" core/splatting/training/trainer.py; })
+
+# SplatKit's vendored exporter runs in the 4DAnyone env (as on our own box). Its own requirements pin
+# transformers<5, which clashes with 4DAnyone's 5.17 pin, so they are not installed.
+log "python env (torch 2.8 cu128, 4DAnyone, gsplat 1.4, SAM 2.1)"
+[ -x venv/bin/python ] || uv venv -q -p 3.11 venv
+PY=$WORK/venv/bin/python
+TI="--extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match"
+retry uv pip install -q --python $PY $TI "torch==2.8.0" "torchvision==0.23.0"
+retry uv pip install -q --python $PY $TI -r 4DAnyone/requirements.txt
+retry uv pip install -q --python $PY $TI "gsplat==1.4.0" "pytorch-msssim==1.0.0" plyfile ninja iopath
+SAM2_BUILD_CUDA=0 retry uv pip install -q --python $PY --no-deps "git+https://github.com/facebookresearch/sam2.git"
+
+mkdir -p 4DAnyone/models/body_models
 if [ -d "$WORK/smplx" ]; then rsync -a "$WORK/smplx" 4DAnyone/models/body_models/; fi
 [ -d 4DAnyone/models/body_models/smplx ] || { echo "missing SMPL-X: copy the smplx folder to $WORK/smplx"; exit 1; }
 
@@ -71,14 +77,14 @@ PY
 fi
 
 log "model weights (4DAnyone, GVHMR, BiRefNet, VGG-19)"
-(cd 4DAnyone && $PY scripts/download_model.py && $PY -c "from fdanyone.download import ensure_perceptual_vgg19; print(ensure_perceptual_vgg19('models'))")
+(cd 4DAnyone && retry $PY scripts/download_model.py && $PY -c "from fdanyone.download import ensure_perceptual_vgg19; print(ensure_perceptual_vgg19('models'))")
 
 if [ -n "${RIFE:-}" ]; then
   log "RIFE 4.9 weights (RIFE=$RIFE)"
   mkdir -p cache/rife; W=cache/rife/rife49.pth; SHA=e55fd00f3cc184e3c65961f4bb827a9da022e78eed36b055242c0ac30000d533
   for u in https://huggingface.co/marduk191/rife/resolve/main/rife49.pth \
            https://huggingface.co/hfmaster/models-moved/resolve/main/rife/rife49.pth; do
-    echo "$SHA  $W" | sha256sum -c --status 2>/dev/null && break; curl -sfL "$u" -o "$W" || true
+    echo "$SHA  $W" | sha256sum -c --status 2>/dev/null && break; $CURL "$u" -o "$W" || true
   done
   echo "$SHA  $W" | sha256sum -c --status || { echo "rife49.pth download failed or checksum mismatch"; exit 1; }
 fi

@@ -57,8 +57,17 @@ A typical run on one 24 GB GPU (RTX 3090 or 4090), all in: GPU, storage and tran
 
 A 4090 is faster, a 3090 cheaper per run. Most clips land between $1 and $2; set a $4 budget to leave room for slow hosts.
 
-`vast/launch.sh` picks the cheapest offer for the job (GPU price times expected hours plus download fees), stops at your
-budget, and destroys the instance when it finishes or fails, checking that it is really gone.
+`vast/launch.sh` picks the cheapest offer for the job (GPU price times expected hours plus download fees) and guards
+your money:
+
+- **Before renting:** it refuses a budget below the estimate for that offer (a run stopped short only wastes money),
+  credit that doesn't cover the run, an ssh key Vast doesn't know, missing SMPL-X and an unreadable video. Nothing is
+  spent when a check fails.
+- **While it runs:** it stops at your budget, counting the instance's real hourly rate plus transfer fees. It also stops
+  a step that has hung (nothing written and the GPU idle for 40 min) and a host that has died.
+- **When it ends:** it destroys the instance after it finishes, fails or is interrupted, and checks that it's really gone.
+- **If your computer sleeps or the launcher dies:** the box destroys itself when the budget's time is up, or 45 min
+  after the job ends with no launcher checking in.
 
 ## Run it
 
@@ -88,7 +97,9 @@ results come home and the box is destroyed. Your machine only needs bash, python
    SMPLX_DIR=/path/to/smplx PILOT=1 vast/launch.sh my_clip.mp4 pilot 3
    SMPLX_DIR=/path/to/smplx          vast/launch.sh my_clip.mp4 full 4
    ```
-   The last number is your budget in dollars: the launcher destroys the box before spending passes it.
+   The last number is your budget in dollars (required): the launcher destroys the box before spending passes it.
+   `vast/start.sh` takes the same arguments and runs the launcher in the background, so closing the terminal doesn't
+   stop it (follow `runs/<name>/launch.log`). Rerun the same command to reattach.
 
 Options (environment variables, all optional):
 
@@ -101,7 +112,8 @@ Options (environment variables, all optional):
 | `BOUNCE=1` | With RIFE: add the reverse pass for a seamless loop. `RIFE_FPS` sets the output rate (default 30). |
 | `GPUS` | Cards to rent, cheapest estimated run first. Default `RTX_4090 L40S RTX_A6000 A40 RTX_3090`. |
 | `MAX_HOURS` | Wall-time cap. Default: budget / hourly price. |
-| `KEEP=1` | Leave the box running after the job (you destroy it). |
+| `STALL_MIN` | Minutes with nothing written and the GPU idle before a run counts as hung and is stopped. Default 40. |
+| `KEEP=1` | Leave the box running after the job, with no budget guard or backstop once the launcher exits: you destroy it. |
 | `PULL_PLY=1` | Also bring home the raw per-frame .ply splats (about 700 MB). |
 | `LABEL`, `CLIP`, `CLIP_URL` | Name and footage credit shown on the run's page (`out/web`), next to its real cost and time. |
 
